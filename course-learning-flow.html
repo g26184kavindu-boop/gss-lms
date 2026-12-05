@@ -38,7 +38,7 @@
 
     <!-- Active Retake Notice -->
     <div id="retake-active-box" class="hidden p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 font-semibold mb-4">
-        ⚠️ Retake Mode Active: ඔබගේ Department Head විසින් මෙම පාඨමාලාව නැවත හැදෑරීමට විශේෂ අවසරයක් ලබා දී ඇත.
+        ⚠️ Retake Mode Active: ඔබගේ Trainer හෝ Department Head විසින් මෙම පාඨමාලාව නැවත හැදෑරීමට විශේෂ අවසරයක් ලබා දී ඇත.
     </div>
 
     <!-- Step 1: Details -->
@@ -49,29 +49,25 @@
 
     <!-- Step 2: Custom Designed LMS Video Player (100% Skip-Proof) -->
     <div id="step-video" class="hidden space-y-4">
-        <!-- Player Container -->
         <div id="lms-player-container" class="relative bg-black rounded-2xl overflow-hidden aspect-video flex flex-col justify-end shadow-2xl select-none">
-            <!-- Native HTML5 Video Element (NO native controls, clean custom engine) -->
             <video id="lms-video" class="w-full h-full object-contain cursor-pointer" playsinline></video>
 
-            <!-- Big Centered Play/Pause Button Indicator -->
+            <!-- Centered Play Indicator -->
             <div id="big-play-overlay" class="absolute inset-0 flex items-center justify-center pointer-events-none transition-opacity duration-300">
                 <div class="w-16 h-16 bg-blue-600/90 text-white rounded-full flex items-center justify-center shadow-lg transform transition-transform hover:scale-110">
                     <svg id="big-play-icon" class="w-8 h-8 ml-1" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
                 </div>
             </div>
 
-            <!-- Checkpoint Question Modal Overlay -->
+            <!-- Checkpoint Overlay -->
             <div id="cp-overlay" class="hidden absolute inset-0 bg-white/95 backdrop-blur-sm z-40 overflow-y-auto p-6 flex flex-col justify-center"></div>
 
-            <!-- Custom Controls Bottom Bar -->
+            <!-- Custom Controls -->
             <div class="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/90 via-black/50 to-transparent p-4 pt-8 z-30 flex flex-col gap-2.5">
-                <!-- Visual-Only Progress Bar (pointer-events-none completely makes forward dragging impossible!) -->
                 <div class="w-full h-1.5 bg-white/20 rounded-full overflow-hidden pointer-events-none select-none">
                     <div id="video-progress-fill" class="h-full bg-blue-500 w-0 transition-all duration-150"></div>
                 </div>
 
-                <!-- Custom Bottom Buttons -->
                 <div class="flex items-center justify-between text-white text-xs">
                     <div class="flex items-center gap-3">
                         <button type="button" id="ctrl-play-btn" class="hover:text-blue-400 transition p-1 focus:outline-none">
@@ -104,7 +100,6 @@
             <span id="video-status-text" class="font-bold"></span>
         </div>
 
-        <!-- Mandatory "Mark Video as Watched" Button -->
         <div class="flex justify-end pt-1">
             <button type="button" id="mark-watched-btn" disabled class="py-2.5 px-5 bg-stone-200 text-stone-400 font-semibold rounded-xl text-xs transition cursor-not-allowed flex items-center gap-2">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
@@ -157,7 +152,6 @@
 
     let course = null, quizzes = [], videoQs = [], steps = [], idx = 0, startedAt = null;
     
-    // Strict Video State Control
     let videoEnded = false;
     let videoMarkedWatched = false;
     let maxWatchedTime = 0;
@@ -191,7 +185,6 @@
         const nextBtn = document.getElementById('next-btn');
         const markBtn = document.getElementById('mark-watched-btn');
 
-        // VIDEO STEP: Strict Next Button Lock
         if (s === 'video') {
             if (!videoMarkedWatched) {
                 nextBtn.disabled = true;
@@ -260,9 +253,13 @@
         idx++; show();
     });
 
+    /* =========================================================================
+       LOAD COURSE & RETAKE PERMISSION VERIFICATION
+       ========================================================================= */
     async function loadCourse() {
         if (!courseId) { document.getElementById('title').textContent = 'Course ID not found!'; return; }
 
+        // Retake Verification from DB
         if (canSave) {
             const { data: doneRecord } = await supabaseClient
                 .from('qat_completed_courses')
@@ -271,14 +268,16 @@
                 .eq('course_id', courseId)
                 .maybeSingle();
 
-            if (doneRecord && doneRecord.passed === true) {
-                if (!doneRecord.retake_allowed) {
+            if (doneRecord) {
+                // If already completed AND retake is NOT granted -> Lock Screen!
+                if (doneRecord.passed === true && !doneRecord.retake_allowed) {
                     document.getElementById('title').textContent = doneRecord.course_name || 'Course Completed';
-                    document.getElementById('retake-blocked-msg').innerHTML = `ඔබ <b>${doneRecord.complete_date || 'මීට පෙර'}</b> දින ලකුණු <b>${doneRecord.score || 0} / ${doneRecord.total_marks || 0}</b> ක් ලබාගනිමින් මෙම පාඨමාලාව සාර්ථකව සම්පූර්ණ කර ඇත.`;
+                    document.getElementById('retake-blocked-msg').innerHTML = `ඔබ <b>${doneRecord.complete_date || 'මීට පෙර'}</b> දින ලකුණු <b>${doneRecord.score || 0} / ${doneRecord.total_marks || 0}</b> ක් ලබාගනිමින් මෙම පාඨමාලාව සාර්ථකව සම්පූර්ණ කර ඇත. නැවත හැදෑරීම සඳහා ඔබගේ Trainer හෝ Department Head ගේ අවසරය ලබාගන්න.`;
                     document.getElementById('retake-blocked-box').classList.remove('hidden');
                     document.getElementById('nav').classList.add('hidden');
                     return;
-                } else {
+                } else if (doneRecord.retake_allowed === true) {
+                    // Retake is unlocked by Trainer / Head / General Admin!
                     document.getElementById('retake-active-box').classList.remove('hidden');
                 }
             }
@@ -331,9 +330,6 @@
         show();
     }
 
-    /* =========================================================================
-       LMS IN-HOUSE CUSTOM VIDEO PLAYER (100% UNBEATABLE ANTI-SKIP SYSTEM)
-       ========================================================================= */
     function setupLMSPlayer(data) {
         const v = document.getElementById('lms-video');
         const playBtn = document.getElementById('ctrl-play-btn');
@@ -362,7 +358,6 @@
 
         const driveId = getDriveId(data.drive_file_id) || getDriveId(data.video_url);
 
-        // Resolve High-Reliability Direct Stream Source
         let videoSrc = data.video_url || '';
         if (driveId) {
             videoSrc = `https://lh3.googleusercontent.com/d/${driveId}`;
@@ -383,7 +378,6 @@
             return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
         }
 
-        // Toggle Play / Pause
         function togglePlay() {
             if (v.paused || v.ended) {
                 v.play();
@@ -401,20 +395,17 @@
         v.addEventListener('click', togglePlay);
         playBtn.addEventListener('click', togglePlay);
 
-        // Mute Toggle
         muteBtn.addEventListener('click', () => {
             v.muted = !v.muted;
             document.getElementById('ctrl-vol-high').classList.toggle('hidden', v.muted);
             document.getElementById('ctrl-vol-muted').classList.toggle('hidden', !v.muted);
         });
 
-        // Fullscreen Toggle
         fsBtn.addEventListener('click', () => {
             if (!document.fullscreenElement) container.requestFullscreen();
             else document.exitFullscreen();
         });
 
-        // Block Keyboard Shortcuts (Right Arrow, PageUp, 'L')
         window.addEventListener('keydown', (e) => {
             if (steps[idx] === 'video') {
                 if (e.key === 'ArrowRight' || e.key === 'PageUp' || e.key === 'l' || e.key === 'L') {
@@ -428,7 +419,6 @@
             }
         });
 
-        // Lock Playback Rate (No fast-forward hacks)
         v.addEventListener('ratechange', () => {
             if (v.playbackRate > 1.05) {
                 v.playbackRate = 1.0;
@@ -436,18 +426,13 @@
             }
         });
 
-        // Set Duration upon load
         v.addEventListener('loadedmetadata', () => {
             durTimeEl.textContent = fmtTime(v.duration);
         });
 
-        // =====================================================================
-        // STRICT INCREMENTAL TIME TRACKING & CHECKPOINT ENGINE
-        // =====================================================================
         v.addEventListener('timeupdate', () => {
             curTimeEl.textContent = fmtTime(v.currentTime);
 
-            // Update Non-Seekable Progress Fill
             if (v.duration > 0) {
                 const pct = (v.currentTime / v.duration) * 100;
                 progressFill.style.width = `${pct}%`;
@@ -455,23 +440,19 @@
 
             const diff = v.currentTime - lastValidTime;
 
-            // Only allow continuous forward playback of ~0.25s per tick
             if (diff > 0 && diff <= 0.6) {
                 lastValidTime = v.currentTime;
                 if (v.currentTime > maxWatchedTime) {
                     maxWatchedTime = v.currentTime;
                 }
             } else if (v.currentTime > maxWatchedTime + 0.15) {
-                // ILLEGAL FORWARD JUMP DETECTED -> INSTANT SNAP BACK!
                 v.currentTime = maxWatchedTime;
                 showSkipBlockedWarning();
                 return;
             } else {
-                // Rewinding is completely allowed
                 lastValidTime = v.currentTime;
             }
 
-            // Trigger Checkpoint Pause Points
             checkpoints.forEach((cp, ci) => {
                 if (!cp.passed && v.currentTime >= cp.pause_time && !cp.active) {
                     triggerCheckpoint(v, cp, ci);
@@ -492,11 +473,8 @@
             }
         });
 
-        // =====================================================================
-        // ENDED EVENT: FIRES ONLY AT 100% TRUE LAST SECOND OF THE VIDEO!
-        // =====================================================================
+        // 100% True End Event
         v.addEventListener('ended', () => {
-            // Must have genuinely reached within 0.2s of the true total duration
             if (v.duration > 0 && v.currentTime >= v.duration - 0.3) {
                 playIcon.classList.remove('hidden');
                 pauseIcon.classList.add('hidden');
@@ -505,13 +483,11 @@
             }
         });
 
-        // Fallback for strict drive authorization failure
         v.addEventListener('error', () => {
             if (driveId) {
                 container.innerHTML = `
                     <iframe src="https://drive.google.com/file/d/${driveId}/preview" class="w-full h-full rounded-2xl" allow="autoplay; fullscreen" allowfullscreen frameborder="0"></iframe>
                 `;
-                // Track elapsed seconds if forced to iframe
                 let elapsedSec = 0;
                 const reqSec = 60;
                 const timer = setInterval(() => {
@@ -533,9 +509,6 @@
         }
     }
 
-    /* =========================================================================
-       CALLED ONLY WHEN VIDEO REACHES 100% TRUE COMPLETION
-       ========================================================================= */
     function onVideoFinished() {
         const allPassed = checkpoints.every(c => c.passed);
         if (!allPassed) {
@@ -545,7 +518,6 @@
 
         videoEnded = true;
 
-        // 1. UNLOCK "Mark Video as Watched" BUTTON ONLY!
         const markBtn = document.getElementById('mark-watched-btn');
         const markBtnText = document.getElementById('mark-watched-btn-text');
         if (markBtn) {
@@ -554,7 +526,6 @@
             if (markBtnText) markBtnText.textContent = 'Mark Video as Watched (Click Here)';
         }
 
-        // 2. Next button REMAINS STRICTLY LOCKED until Mark button is clicked!
         const nextBtn = document.getElementById('next-btn');
         if (nextBtn) {
             nextBtn.disabled = true;
@@ -568,7 +539,6 @@
         }
     }
 
-    /* "Mark Video as Watched" CLICK HANDLER */
     document.getElementById('mark-watched-btn').addEventListener('click', function() {
         if (!videoEnded) {
             return alert('වීඩියෝව සම්පූර්ණයෙන්ම නරඹා අවසන් වන තුරු තහවුරු කළ නොහැක.');
@@ -582,7 +552,6 @@
             <span>✓ Video Marked as Watched</span>
         `;
 
-        // UNLOCK NEXT BUTTON!
         const nextBtn = document.getElementById('next-btn');
         if (nextBtn) {
             nextBtn.disabled = false;
@@ -788,7 +757,7 @@
 
             el.innerHTML += `
                 <p class="text-stone-700 mt-2">Score: <b>${result.score} / ${result.total_marks}</b> (${result.percent}%) | Pass Mark: <b>${result.pass_mark}%</b></p>
-                <p class="text-xs text-stone-500 mt-1">${passed ? 'ප්‍රතිඵලය සාර්ථකව පද්ධතියේ සටහන් විය.' : 'නැවත හැදෑරීම සඳහා ඔබගේ Department Head ගේ අවසරය ලබාගන්න.'}</p>
+                <p class="text-xs text-stone-500 mt-1">${passed ? 'ප්‍රතිඵලය සාර්ථකව පද්ධතියේ සටහන් විය.' : 'නැවත හැදෑරීම සඳහා ඔබගේ Trainer හෝ Department Head ගේ අවසරය ලබාගන්න.'}</p>
                 <div class="flex gap-3 justify-center pt-4">
                     <a href="qat-dashboard.html" class="py-2.5 px-6 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl text-sm transition">Go to Dashboard</a>
                 </div>
