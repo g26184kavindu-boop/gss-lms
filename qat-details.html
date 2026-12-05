@@ -4,16 +4,28 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>QAT Details - GSS LMS</title>
+    <!-- 1. CDN Libraries loaded first (Web Standard) -->
+    <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <!-- 2. Core App Logic -->
     <script src="lms-core.js"></script>
     <script src="lms-auth.js"></script>
     <script>LMS.guard(['admin', 'super_admin']);</script>
-    <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        .custom-scroll::-webkit-scrollbar { width: 5px; }
-        .custom-scroll::-webkit-scrollbar-track { background: transparent; }
-        .custom-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; transition: background 0.3s ease; }
-        .custom-scroll::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        .custom-scroll::-webkit-scrollbar {
+            width: 5px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 10px;
+            transition: background 0.3s ease;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
     </style>
 </head>
 <body class="bg-gray-50 font-sans flex h-screen overflow-hidden">
@@ -40,7 +52,7 @@
                 <h1 class="text-2xl font-bold text-gray-800">QAT Details Management</h1>
                 <p class="text-sm text-gray-500 mt-1">Manage QAT details, account access, and course statistics</p>
             </div>
-            <button type="button" id="add-qat-btn" onclick="openAddModal()" class="hidden mt-4 md:mt-0 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-lg text-sm font-semibold transition shadow">
+            <button id="add-qat-btn" onclick="openAddModal()" class="hidden mt-4 md:mt-0 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-lg text-sm font-semibold transition shadow">
                 + Add New QAT
             </button>
         </div>
@@ -53,7 +65,7 @@
                     <h3 id="total-qat-count" class="text-3xl font-bold text-blue-600 mt-2">0</h3>
                 </div>
                 <div class="p-4 bg-blue-50 rounded-full text-blue-600">
-                    <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+                    <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
                 </div>
             </div>
             <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-200 flex items-center justify-between">
@@ -62,7 +74,7 @@
                     <h3 id="total-completed-courses-count" class="text-3xl font-bold text-green-600 mt-2">0</h3>
                 </div>
                 <div class="p-4 bg-green-50 rounded-full text-green-600">
-                    <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path></svg>
+                    <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path></svg>
                 </div>
             </div>
         </div>
@@ -77,20 +89,21 @@
                 <table class="w-full text-left border-collapse">
                     <thead>
                     <tr id="qat-table-header" class="bg-gray-50 text-gray-600 uppercase text-xs tracking-wider">
-                        <th scope="col" class="py-3 px-6">GID</th>
-                        <th scope="col" class="py-3 px-6">Name</th>
-                        <th scope="col" class="py-3 px-6">Email Address</th>
-                        <th scope="col" class="py-3 px-6">Phone Number</th>
-                        <th scope="col" class="py-3 px-6">Join Date</th>
-                        <th scope="col" class="py-3 px-6">Account Status</th>
+                        <th class="py-3 px-6">GID</th>
+                        <th class="py-3 px-6">Name</th>
+                        <th class="py-3 px-6">Email Address</th>
+                        <th class="py-3 px-6">Phone Number</th>
+                        <th class="py-3 px-6">Join Date</th>
+                        <th class="py-3 px-6">Account Status</th>
                     </tr>
                     </thead>
-                    <tbody id="qat-table-body" class="divide-y divide-gray-200 text-sm text-gray-700"></tbody>
+                    <tbody id="qat-table-body" class="divide-y divide-gray-200 text-sm text-gray-700">
+                    </tbody>
                 </table>
             </div>
         </div>
 
-        <!-- Complete Courses Table -->
+        <!-- Complete Courses Table (Shows Only Legitimate QAT Records) -->
         <div class="bg-white shadow-sm rounded-xl overflow-hidden border border-gray-200 mb-12">
             <div class="px-6 py-4 border-b border-gray-200">
                 <h3 class="text-lg font-bold text-gray-800">QAT Complete Courses Details</h3>
@@ -99,16 +112,18 @@
                 <table class="w-full text-left border-collapse">
                     <thead>
                     <tr class="bg-gray-50 text-gray-600 uppercase text-xs tracking-wider">
-                        <th scope="col" class="py-3 px-6">GID</th>
-                        <th scope="col" class="py-3 px-6">QAT Name</th>
-                        <th scope="col" class="py-3 px-6">Course ID</th>
-                        <th scope="col" class="py-3 px-6">Course Name</th>
-                        <th scope="col" class="py-3 px-6">Course Starting Date</th>
-                        <th scope="col" class="py-3 px-6">Course Complete Date</th>
-                        <th scope="col" class="py-3 px-6">Status</th>
+                        <th class="py-3 px-6">GID</th>
+                        <th class="py-3 px-6">QAT Name</th>
+                        <th class="py-3 px-6">Course ID</th>
+                        <th class="py-3 px-6">Course Name</th>
+                        <th class="py-3 px-6">Course Starting Date</th>
+                        <th class="py-3 px-6">Course Complete Date</th>
+                        <th class="py-3 px-6">Status</th>
+                        <th class="py-3 px-6 text-center">Action</th>
                     </tr>
                     </thead>
-                    <tbody id="completed-courses-table-body" class="divide-y divide-gray-200 text-sm text-gray-700"></tbody>
+                    <tbody id="completed-courses-table-body" class="divide-y divide-gray-200 text-sm text-gray-700">
+                    </tbody>
                 </table>
             </div>
         </div>
@@ -116,14 +131,14 @@
 </main>
 
 <!-- Modal for Adding / Editing QAT -->
-<div id="qat-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+<div id="qat-modal" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
     <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl max-h-[85vh] overflow-y-auto custom-scroll">
         <h2 id="modal-title" class="text-xl font-bold text-gray-800 mb-4 sticky top-0 bg-white py-2 z-10">Add New QAT</h2>
         <form id="qat-form" class="space-y-4">
             <input type="hidden" id="edit-qat-original-gid" value="">
 
             <div class="form-row space-y-1.5">
-                <label for="profile-picture" class="block text-xs font-semibold uppercase tracking-wider text-stone-700">Profile Picture</label>
+                <label class="block text-xs font-semibold uppercase tracking-wider text-stone-700">Profile Picture</label>
                 <input
                         type="file"
                         id="profile-picture"
@@ -132,33 +147,62 @@
             </div>
 
             <div class="form-row space-y-1.5">
-                <label for="qat-user-name" class="block text-xs font-semibold uppercase tracking-wider text-stone-700">User Name <span class="text-rose-500">*</span></label>
-                <input type="text" id="qat-user-name" placeholder="e.g. kn26184" required class="w-full px-4 py-2.5 text-sm text-gray-700 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <label class="block text-xs font-semibold uppercase tracking-wider text-stone-700">User Name <span class="text-rose-500">*</span></label>
+                <input
+                        type="text"
+                        id="qat-user-name"
+                        placeholder="e.g. kn26184"
+                        required
+                        class="w-full px-4 py-2.5 text-sm text-gray-700 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
             </div>
 
             <div class="form-row space-y-1.5">
                 <label for="qat-id" class="block text-xs font-semibold uppercase tracking-wider text-stone-700">QAT G ID <span class="text-rose-500">*</span></label>
-                <input type="text" id="qat-id" placeholder="Enter QAT G ID (e.g. G26184)" required class="w-full px-4 py-2.5 text-sm text-gray-700 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <input
+                        type="text"
+                        id="qat-id"
+                        placeholder="Enter QAT G ID (e.g. Q1001)"
+                        required
+                        class="w-full px-4 py-2.5 text-sm text-gray-700 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
             </div>
 
             <div class="form-row space-y-1.5">
                 <label for="qat-name" class="block text-xs font-semibold uppercase tracking-wider text-stone-700">QAT Name <span class="text-rose-500">*</span></label>
-                <input type="text" id="qat-name" placeholder="Enter full name" required class="w-full px-4 py-2.5 text-sm text-gray-700 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <input
+                        type="text"
+                        id="qat-name"
+                        placeholder="Enter full name"
+                        required
+                        class="w-full px-4 py-2.5 text-sm text-gray-700 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
             </div>
 
             <div class="form-row space-y-1.5">
                 <label for="qat-email" class="block text-xs font-semibold uppercase tracking-wider text-stone-700">Office Mail Address <span class="text-rose-500">*</span></label>
-                <input type="email" id="qat-email" placeholder="g26184.kavindu@gmail.com" required class="w-full px-4 py-2.5 text-sm text-gray-700 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <input
+                        type="email"
+                        id="qat-email"
+                        placeholder="example@gmail.com"
+                        required
+                        class="w-full px-4 py-2.5 text-sm text-gray-700 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
             </div>
 
             <div class="form-row space-y-1.5">
                 <label for="qat-tel" class="block text-xs font-semibold uppercase tracking-wider text-stone-700">Contact <span class="text-rose-500">*</span></label>
-                <input type="tel" id="qat-tel" placeholder="07XXXXXXXX" required class="w-full px-4 py-2.5 text-sm text-gray-700 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <input
+                        type="tel"
+                        id="qat-tel"
+                        placeholder="07XXXXXXXX"
+                        required
+                        class="w-full px-4 py-2.5 text-sm text-gray-700 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
             </div>
 
             <div class="form-row space-y-1.5">
                 <label for="qat-join-date" class="block text-xs font-semibold uppercase tracking-wider text-stone-700">Join Date <span class="text-rose-500">*</span></label>
-                <input type="date" id="qat-join-date" required class="w-full px-4 py-2.5 text-sm text-gray-700 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <input
+                        type="date"
+                        id="qat-join-date"
+                        required
+                        class="w-full px-4 py-2.5 text-sm text-gray-700 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
             </div>
 
             <div id="password-group" class="space-y-3 pt-1">
@@ -166,13 +210,21 @@
                     <label for="qat-password" class="block text-xs font-semibold uppercase tracking-wider text-stone-700">
                         Password <span id="pw-required-star" class="text-rose-500">*</span>
                     </label>
-                    <input type="password" id="qat-password" placeholder="Enter password" class="w-full px-4 py-2.5 text-sm text-gray-700 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <input
+                            type="password"
+                            id="qat-password"
+                            placeholder="Enter password"
+                            class="w-full px-4 py-2.5 text-sm text-gray-700 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
                     <p id="pw-hint" class="text-[11px] text-stone-400">Must be at least 8 characters.</p>
                 </div>
 
                 <div class="form-row space-y-1.5">
                     <label for="qat-confirm-password" class="block text-xs font-semibold uppercase tracking-wider text-stone-700">Confirm Password</label>
-                    <input type="password" id="qat-confirm-password" placeholder="Confirm password" class="w-full px-4 py-2.5 text-sm text-gray-700 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <input
+                            type="password"
+                            id="qat-confirm-password"
+                            placeholder="Confirm password"
+                            class="w-full px-4 py-2.5 text-sm text-gray-700 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
                 </div>
             </div>
 
@@ -186,8 +238,7 @@
 
 <script>
     const supabaseClient = window.LMS.db;
-    const esc = LMS.esc;
-    const qv = LMS.postgrestVal;
+    const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
     const currentSession = LMS.getSession();
     const isSuperAdmin = currentSession && currentSession.role === 'super_admin';
@@ -204,14 +255,15 @@
 
         if (isSuperAdmin) {
             if (addBtn) addBtn.classList.remove('hidden');
-            if (indicator) indicator.textContent = 'Super Admin Mode (Full Edit & Management Access)';
+            if (indicator) indicator.textContent = 'Department Head / General Admin Mode (Full Access)';
             if (!document.getElementById('th-actions')) {
-                headerRow.insertAdjacentHTML('beforeend', '<th scope="col" id="th-actions" class="py-3 px-6 text-center">Actions</th>');
+                headerRow.insertAdjacentHTML('beforeend', '<th id="th-actions" class="py-3 px-6 text-center">Actions</th>');
             }
         } else {
             if (addBtn) addBtn.classList.add('hidden');
-            if (indicator) indicator.textContent = 'Admin Mode (View Only)';
-            document.getElementById('th-actions')?.remove();
+            if (indicator) indicator.textContent = 'Trainer Mode (View Only)';
+            const th = document.getElementById('th-actions');
+            if (th) th.remove();
         }
     }
 
@@ -221,19 +273,22 @@
         qatTableBody.innerHTML = `<tr><td colspan="${colSpan}" class="py-6 text-center text-stone-400">Loading QAT details from Supabase...</td></tr>`;
 
         try {
-            const { data: qats, error } = await supabaseClient.from('qats').select('*').order('qat_g_id', { ascending: true });
-            if (error) {
-                qatTableBody.innerHTML = `<tr><td colspan="${colSpan}" class="py-6 text-center text-rose-500">Error loading data: ${esc(error.message)}</td></tr>`;
-                return;
-            }
+            // 1. Fetch QAT records
+            const { data: qats, error } = await supabaseClient
+                .from('qats')
+                .select('*')
+                .order('qat_g_id', { ascending: true });
+
+            if (error) throw error;
 
             loadedQatsList = qats || [];
             document.getElementById('total-qat-count').innerText = loadedQatsList.length;
+            qatTableBody.innerHTML = "";
 
             if (!loadedQatsList.length) {
                 qatTableBody.innerHTML = `<tr><td colspan="${colSpan}" class="py-6 text-center text-gray-400">No QATs registered yet in Database.</td></tr>`;
             } else {
-                qatTableBody.innerHTML = loadedQatsList.map(qat => {
+                loadedQatsList.forEach(qat => {
                     const isInactive = qat.status && String(qat.status).toLowerCase() === 'disabled';
                     const statusBadge = isInactive
                         ? `<span class="px-2.5 py-1 text-xs font-semibold bg-red-100 text-red-800 rounded-full">Disabled</span>`
@@ -245,14 +300,14 @@
                         const toggleColor = isInactive ? 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100' : 'text-amber-700 bg-amber-50 hover:bg-amber-100';
                         actionsCell = `
                             <td class="py-3 px-6 text-center space-x-1 whitespace-nowrap">
-                                <button type="button" data-action="edit" data-gid="${esc(qat.qat_g_id)}" class="text-blue-600 hover:text-blue-800 text-xs font-semibold px-2.5 py-1 bg-blue-50 hover:bg-blue-100 rounded-lg transition">Edit</button>
-                                <button type="button" data-action="toggle" data-gid="${esc(qat.qat_g_id)}" data-status="${esc(qat.status || 'Active')}" class="${toggleColor} text-xs font-semibold px-2.5 py-1 rounded-lg transition">${toggleLabel}</button>
-                                <button type="button" data-action="delete" data-gid="${esc(qat.qat_g_id)}" data-name="${esc(qat.name || qat.qat_g_id)}" class="text-rose-600 hover:text-rose-800 text-xs font-semibold px-2.5 py-1 bg-rose-50 hover:bg-rose-100 rounded-lg transition">Delete</button>
+                                <button onclick="editQat('${esc(qat.qat_g_id)}')" class="text-blue-600 hover:text-blue-800 text-xs font-semibold px-2.5 py-1 bg-blue-50 hover:bg-blue-100 rounded-lg transition">Edit</button>
+                                <button onclick="toggleQatStatus('${esc(qat.qat_g_id)}', '${esc(qat.status || 'Active')}')" class="${toggleColor} text-xs font-semibold px-2.5 py-1 rounded-lg transition">${toggleLabel}</button>
+                                <button onclick="deleteQat('${esc(qat.qat_g_id)}', '${esc(qat.name || qat.qat_g_id)}')" class="text-rose-600 hover:text-rose-800 text-xs font-semibold px-2.5 py-1 bg-rose-50 hover:bg-rose-100 rounded-lg transition">Delete</button>
                             </td>
                         `;
                     }
 
-                    return `
+                    qatTableBody.innerHTML += `
                         <tr class="hover:bg-gray-50/70 transition border-b border-gray-100">
                             <td class="py-3 px-6 font-mono text-xs font-semibold text-blue-600">${esc(qat.qat_g_id || '-')}</td>
                             <td class="py-3 px-6 font-medium text-stone-900">${esc(qat.name || '-')}</td>
@@ -263,46 +318,75 @@
                             ${actionsCell}
                         </tr>
                     `;
-                }).join('');
+                });
             }
         } catch (err) {
             console.error(err);
             qatTableBody.innerHTML = `<tr><td colspan="${colSpan}" class="py-6 text-center text-rose-500">Database error occurred.</td></tr>`;
         }
 
+        // 2. Fetch Completed Courses (ONLY FOR LEGITIMATE REGISTERED QATS)
         const coursesTableBody = document.getElementById('completed-courses-table-body');
-        coursesTableBody.innerHTML = `<tr><td colspan="7" class="py-6 text-center text-stone-400">Loading completed courses...</td></tr>`;
+        coursesTableBody.innerHTML = `<tr><td colspan="8" class="py-6 text-center text-stone-400">Loading completed courses...</td></tr>`;
 
         try {
-            const { data: completedCourses, error: courseError } = await supabaseClient.from('qat_completed_courses').select('*');
-            if (courseError) {
-                coursesTableBody.innerHTML = `<tr><td colspan="7" class="py-6 text-center text-rose-500">Error loading courses: ${esc(courseError.message)}</td></tr>`;
-                return;
-            }
+            const { data: allCompleted, error: courseError } = await supabaseClient
+                .from('qat_completed_courses')
+                .select('*')
+                .order('complete_date', { ascending: false });
 
-            document.getElementById('total-completed-courses-count').innerText = completedCourses ? completedCourses.length : 0;
+            if (courseError) throw courseError;
 
-            if (!completedCourses || !completedCourses.length) {
-                coursesTableBody.innerHTML = `<tr><td colspan="7" class="py-6 text-center text-gray-400">No completed courses recorded yet.</td></tr>`;
+            // 👈 FILTER: Only show records that belong to registered QATs in the system!
+            const validQatGids = new Set(loadedQatsList.map(q => String(q.qat_g_id)));
+            const legitimateRecords = (allCompleted || []).filter(item => validQatGids.has(String(item.gid)));
+
+            document.getElementById('total-completed-courses-count').innerText = legitimateRecords.length;
+            coursesTableBody.innerHTML = "";
+
+            if (!legitimateRecords.length) {
+                coursesTableBody.innerHTML = `<tr><td colspan="8" class="py-6 text-center text-gray-400">No completed courses recorded yet.</td></tr>`;
             } else {
-                coursesTableBody.innerHTML = completedCourses.map(item => `
-                    <tr class="hover:bg-gray-50/70 transition">
-                        <td class="py-3 px-6 font-mono text-xs font-semibold text-blue-600">${esc(item.gid || '-')}</td>
-                        <td class="py-3 px-6 font-medium text-stone-900">${esc(item.qat_name || '-')}</td>
-                        <td class="py-3 px-6 font-mono text-xs font-semibold text-stone-700">${esc(item.course_id || '-')}</td>
-                        <td class="py-3 px-6 text-stone-700">${esc(item.course_name || '-')}</td>
-                        <td class="py-3 px-6 text-stone-500 text-xs">${esc(item.starting_date || '-')}</td>
-                        <td class="py-3 px-6 text-stone-500 text-xs">${esc(item.complete_date || '-')}</td>
-                        <td class="py-3 px-6">
-                            <span class="px-2.5 py-1 bg-green-50 text-green-700 rounded-full text-xs font-semibold">
-                                ${esc(item.status || 'Completed')}
-                            </span>
-                        </td>
-                    </tr>
-                `).join('');
+                legitimateRecords.forEach(item => {
+                    const isPassed = item.passed !== false && String(item.status).toLowerCase() !== 'failed';
+                    const statusBadge = isPassed
+                        ? `<span class="px-2.5 py-1 bg-emerald-50 text-emerald-700 rounded-full text-xs font-semibold">Completed (Passed)</span>`
+                        : `<span class="px-2.5 py-1 bg-rose-50 text-rose-600 rounded-full text-xs font-semibold">Failed</span>`;
+
+                    const deleteBtn = isSuperAdmin ? `
+                        <button onclick="deleteCompletedRecord('${item.id}', '${esc(item.course_name)}')" class="text-rose-600 hover:text-rose-800 text-xs font-semibold px-2.5 py-1 bg-rose-50 hover:bg-rose-100 rounded-lg transition">Delete</button>
+                    ` : '-';
+
+                    coursesTableBody.innerHTML += `
+                        <tr class="hover:bg-gray-50/70 transition border-b border-gray-100">
+                            <td class="py-3 px-6 font-mono text-xs font-semibold text-blue-600">${esc(item.gid || '-')}</td>
+                            <td class="py-3 px-6 font-medium text-stone-900">${esc(item.qat_name || '-')}</td>
+                            <td class="py-3 px-6 font-mono text-xs font-semibold text-stone-700">${esc(item.course_id || '-')}</td>
+                            <td class="py-3 px-6 text-stone-700">${esc(item.course_name || '-')}</td>
+                            <td class="py-3 px-6 text-stone-500 text-xs">${esc(item.starting_date || '-')}</td>
+                            <td class="py-3 px-6 text-stone-500 text-xs">${esc(item.complete_date || '-')}</td>
+                            <td class="py-3 px-6">${statusBadge}</td>
+                            <td class="py-3 px-6 text-center">${deleteBtn}</td>
+                        </tr>
+                    `;
+                });
             }
         } catch (err) {
             console.error(err);
+        }
+    }
+
+    /* Delete Completed Course Record (Direct from UI) */
+    async function deleteCompletedRecord(recordId, courseName) {
+        if (!confirm(`Are you sure you want to remove this completion record for "${courseName}"?`)) return;
+
+        try {
+            const { error } = await supabaseClient.from('qat_completed_courses').delete().eq('id', recordId);
+            if (error) throw error;
+            alert('Record removed successfully!');
+            await renderQATPage();
+        } catch (e) {
+            alert('Delete Error: ' + e.message);
         }
     }
 
@@ -325,11 +409,13 @@
 
     function editQat(qatGid) {
         if (!isSuperAdmin) return alert('QAT ගිණුම් සංස්කරණය කිරීමට අවසර ඇත්තේ Super Admin වරුන්ට පමණි.');
+
         const qat = loadedQatsList.find(q => String(q.qat_g_id).trim() === String(qatGid).trim());
         if (!qat) return alert('QAT record not found!');
 
         modalTitle.innerText = "Update QAT Details";
         document.getElementById('edit-qat-original-gid').value = qat.qat_g_id;
+
         document.getElementById('qat-user-name').value = qat.user_name || '';
         document.getElementById('qat-id').value = qat.qat_g_id || '';
         document.getElementById('qat-id').readOnly = true;
@@ -350,7 +436,8 @@
     }
 
     async function toggleQatStatus(qatGid, currentStatus) {
-        if (!isSuperAdmin) return alert('QAT ගිණුම් Disable හෝ Activate කිරීමට අවසර ඇත්තේ Super Admin වරුන්ට පමණි.');
+        if (!isSuperAdmin) return alert('අවසර නැත.');
+
         const isCurrentlyDisabled = String(currentStatus).toLowerCase() === 'disabled';
         const newStatus = isCurrentlyDisabled ? 'Active' : 'Disabled';
         const actionLabel = isCurrentlyDisabled ? 'Activate' : 'Disable';
@@ -360,7 +447,11 @@
         try {
             const { error } = await supabaseClient.from('qats').update({ status: newStatus }).eq('qat_g_id', qatGid);
             if (error) throw error;
-            if (newStatus === 'Disabled' && window.LMS?.kick) await LMS.kick(qatGid);
+
+            if (newStatus === 'Disabled' && window.LMS && typeof LMS.kick === 'function') {
+                await LMS.kick(qatGid);
+            }
+
             alert(`QAT account (${qatGid}) successfully set to ${newStatus}!`);
             renderQATPage();
         } catch (err) {
@@ -369,13 +460,18 @@
     }
 
     async function deleteQat(qatGid, qatName) {
-        if (!isSuperAdmin) return alert('QAT ගිණුම් මකා දැමීමට අවසර ඇත්තේ Super Admin වරුන්ට පමණි.');
-        if (!confirm(`Are you sure you want to permanently delete QAT: ${qatName} (${qatGid})? This action cannot be undone.`)) return;
+        if (!isSuperAdmin) return alert('අවසර නැත.');
+
+        if (!confirm(`Are you sure you want to permanently delete QAT: ${qatName} (${qatGid})?`)) return;
 
         try {
-            if (window.LMS?.kick) await LMS.kick(qatGid);
+            if (window.LMS && typeof LMS.kick === 'function') {
+                await LMS.kick(qatGid);
+            }
+
             const { error } = await supabaseClient.from('qats').delete().eq('qat_g_id', qatGid);
             if (error) throw error;
+
             alert(`QAT (${qatGid}) deleted successfully!`);
             renderQATPage();
         } catch (err) {
@@ -385,10 +481,12 @@
 
     qatForm.addEventListener('submit', async function(e) {
         e.preventDefault();
-        if (!isSuperAdmin) return alert('මෙම ක්‍රියාව සිදු කිරීමට අවසර ඇත්තේ Super Admin වරුන්ට පමණි.');
+
+        if (!isSuperAdmin) return alert('අවසර නැත.');
 
         const originalGid = document.getElementById('edit-qat-original-gid').value.trim();
         const isEditing = originalGid !== "";
+
         const password = document.getElementById('qat-password').value;
         const confirmPassword = document.getElementById('qat-confirm-password').value;
 
@@ -402,19 +500,6 @@
         saveBtn.innerText = isEditing ? 'Updating...' : 'Saving...';
 
         try {
-            const profilePicInput = document.getElementById('profile-picture');
-            let profilePicUrl = '';
-
-            if (profilePicInput.files && profilePicInput.files[0]) {
-                const file = profilePicInput.files[0];
-                const fileExt = file.name.split('.').pop();
-                const fileName = `qat_${Date.now()}_${Math.random().toString(36).substring(2, 7)}.${fileExt}`;
-                const { error: storageError } = await supabaseClient.storage.from('course-pdfs').upload(fileName, file);
-                if (!storageError) {
-                    profilePicUrl = supabaseClient.storage.from('course-pdfs').getPublicUrl(fileName).data.publicUrl;
-                }
-            }
-
             const qatData = {
                 user_name: document.getElementById('qat-user-name').value.trim(),
                 name: document.getElementById('qat-name').value.trim(),
@@ -423,8 +508,10 @@
                 join_date: document.getElementById('qat-join-date').value
             };
 
-            if (profilePicUrl) qatData.profile_picture = profilePicUrl;
-            if (password) qatData.password = password;
+            if (password) {
+                qatData.password = password;
+                qatData.confirm_password = password;
+            }
 
             if (isEditing) {
                 const { error: updErr } = await supabaseClient.from('qats').update(qatData).eq('qat_g_id', originalGid);
@@ -435,9 +522,9 @@
                 qatData.status = 'Active';
 
                 const [admCheck, qatCheck, saCheck] = await Promise.all([
-                    supabaseClient.from('admins').select('id').or(`admin_g_id.ilike.${qv(qatData.qat_g_id)},user_name.ilike.${qv(qatData.user_name)}`),
-                    supabaseClient.from('qats').select('id').or(`qat_g_id.ilike.${qv(qatData.qat_g_id)},user_name.ilike.${qv(qatData.user_name)}`),
-                    supabaseClient.from('super_admin').select('id').or(`super_admin_g_id.ilike.${qv(qatData.qat_g_id)},user_name.ilike.${qv(qatData.user_name)}`)
+                    supabaseClient.from('admins').select('id').or(`admin_g_id.ilike.${qatData.qat_g_id},user_name.ilike.${qatData.user_name}`),
+                    supabaseClient.from('qats').select('id').or(`qat_g_id.ilike.${qatData.qat_g_id},user_name.ilike.${qatData.user_name}`),
+                    supabaseClient.from('super_admin').select('id').or(`super_admin_g_id.ilike.${qatData.qat_g_id},user_name.ilike.${qatData.user_name}`)
                 ]);
 
                 if ((admCheck.data?.length > 0) || (qatCheck.data?.length > 0) || (saCheck.data?.length > 0)) {
@@ -461,22 +548,11 @@
         }
     });
 
-    document.addEventListener('DOMContentLoaded', () => {
-        if (!currentSession) return;
+    window.onload = function() {
         LMS.renderSidebar();
         applyRolePermissions();
-
-        document.getElementById('qat-table-body')?.addEventListener('click', e => {
-            const btn = e.target.closest('button[data-action]');
-            if (!btn) return;
-            const { action, gid, status, name } = btn.dataset;
-            if (action === 'edit') editQat(gid);
-            else if (action === 'toggle') toggleQatStatus(gid, status);
-            else if (action === 'delete') deleteQat(gid, name);
-        });
-
         renderQATPage();
-    });
+    };
 </script>
 </body>
 </html>
