@@ -135,19 +135,23 @@
         </div>
     </div>
 
-    <!-- General Admin Exclusive: Retake Audit Log -->
+    <!-- General Admin Exclusive: Live Retake Audit Log (Shows who granted retakes) -->
     <div id="general-retake-audit-section" class="hidden bg-white rounded-2xl shadow-sm border border-gray-100 p-6 space-y-4">
         <div class="flex justify-between items-center border-b pb-3">
             <div>
                 <h3 class="text-lg font-bold text-stone-900">Course Retake Audit Log (විශේෂ අවසර වාර්තාව)</h3>
-                <p class="text-xs text-stone-500">Department Head වරුන් විසින් QAT ලාට Course Retake කිරීමට ලබා දුන් සියලු අවසරයන්.</p>
+                <p class="text-xs text-stone-500">Department Heads සහ Trainers විසින් QAT ලාට Course Retake කිරීමට ලබා දුන් සියලු අවසරයන්ගේ සජීවී වාර්තාව.</p>
             </div>
             <span class="px-2.5 py-1 text-xs font-semibold bg-purple-50 text-purple-700 rounded-full border border-purple-200">General Admin Only</span>
         </div>
         <div class="overflow-x-auto max-h-60 custom-scroll">
             <table class="w-full text-left text-sm">
                 <thead><tr class="border-b text-stone-400 text-xs uppercase tracking-wider">
-                    <th class="pb-2">Date / Time</th><th class="pb-2">Department</th><th class="pb-2">Granted By (Department Head)</th><th class="pb-2">QAT G ID &amp; Name</th><th class="pb-2">Course</th>
+                    <th class="pb-2">Date / Time</th>
+                    <th class="pb-2">Department</th>
+                    <th class="pb-2">Granted By (Head / Trainer)</th>
+                    <th class="pb-2">QAT G ID &amp; Name</th>
+                    <th class="pb-2">Course</th>
                 </tr></thead>
                 <tbody id="retake-audit-tbody" class="divide-y divide-gray-50">
                     <tr><td colspan="5" class="py-4 text-center text-stone-400 text-xs">Loading audit logs...</td></tr>
@@ -204,7 +208,7 @@
         </div>
     </div>
 
-    <!-- QAT Performance & Retake Management -->
+    <!-- QAT Performance & Retake Management (Allows Retake by Head / General Admin) -->
     <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-6">
         <div>
             <h2 class="text-xl font-bold text-stone-900">QAT Performance &amp; Retake Management</h2>
@@ -463,6 +467,7 @@
         }).join('');
     }
 
+    /* Head & General Admin Grant Retake */
     async function grantRetakeAccess(recordId, qatGid, qatName, courseId, courseName) {
         if (!confirm(`QAT (${qatName} - ${qatGid}) ට මෙම Course (${courseId}) එක නැවත (Retake) කිරීමට අවසර දීමට ඔබට සහතිකද?\n\nමෙම ක්‍රියාව General Admin ගේ Audit වාර්තාවේ සටහන් වේ.`)) return;
 
@@ -474,9 +479,10 @@
 
             if (updErr) throw updErr;
 
+            const myRoleLabel = loggedSuperAdminDept === 'General' ? 'General Admin' : `${loggedSuperAdminDept} Head`;
             await supabaseClient.from('retake_audit_logs').insert([{
                 super_admin_gid: currentSessionUser?.super_admin_g_id || currentSessionUser?.gid || 'Head',
-                super_admin_name: currentSessionUser?.super_admin_name || currentSessionUser?.name || 'Department Head',
+                super_admin_name: `${currentSessionUser?.super_admin_name || currentSessionUser?.name || 'Admin'} (${myRoleLabel})`,
                 department: loggedSuperAdminDept,
                 qat_gid: qatGid,
                 qat_name: qatName,
@@ -491,6 +497,7 @@
         }
     }
 
+    /* Live Load Audit Logs for General Admin */
     async function loadRetakeAuditLogs() {
         const tbody = document.getElementById('retake-audit-tbody');
         try {
