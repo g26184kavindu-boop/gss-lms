@@ -26,10 +26,10 @@
     <h1 id="title" class="text-2xl font-bold text-stone-900">Loading Course...</h1>
     <p id="sub" class="text-stone-600 text-sm mt-1 mb-6"></p>
 
-    <!-- Retake Block Notice -->
+    <!-- Retake Block Notice (Shown if course is already completed or failed without retake permission) -->
     <div id="retake-blocked-box" class="hidden p-6 bg-amber-50 border border-amber-200 rounded-2xl text-center space-y-3">
         <div class="w-12 h-12 bg-amber-100 text-amber-700 rounded-full flex items-center justify-center mx-auto text-xl font-bold">🔒</div>
-        <h3 class="text-lg font-bold text-stone-900">පාඨමාලාව දැනටමත් සම්පූර්ණ කර ඇත (Already Completed)</h3>
+        <h3 class="text-lg font-bold text-stone-900">පාඨමාලාව දැනටමත් අවසන් කර ඇත (Course Completed / Attempted)</h3>
         <p id="retake-blocked-msg" class="text-xs text-stone-600 max-w-md mx-auto"></p>
         <div class="pt-3">
             <a href="qat-dashboard.html" class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl text-xs transition">Go to Dashboard</a>
@@ -62,9 +62,9 @@
             <!-- Checkpoint Overlay -->
             <div id="cp-overlay" class="hidden absolute inset-0 bg-white/95 backdrop-blur-sm z-40 overflow-y-auto p-6 flex flex-col justify-center"></div>
 
-            <!-- Custom Controls -->
+            <!-- Custom Controls Bar -->
             <div class="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/90 via-black/50 to-transparent p-4 pt-8 z-30 flex flex-col gap-2.5">
-                <!-- Visual-Only Progress Bar (pointer-events-none completely makes forward dragging impossible!) -->
+                <!-- Visual-Only Progress Bar (pointer-events-none completely blocks forward dragging!) -->
                 <div class="w-full h-1.5 bg-white/20 rounded-full overflow-hidden pointer-events-none select-none">
                     <div id="video-progress-fill" class="h-full bg-blue-500 w-0 transition-all duration-150"></div>
                 </div>
@@ -146,14 +146,12 @@
 
     let course = null, quizzes = [], videoQs = [], steps = [], idx = 0, startedAt = null;
     
-    // Strict Progression State
-    let videoEnded = false; // 👈 True ONLY when video 100% finishes naturally
+    let videoEnded = false;
     let maxWatchedTime = 0;
     let lastValidTime = 0;
     let checkpoints = [];
     let cpQuestionIndices = { 0: 0, 1: 0, 2: 0 };
 
-    // Timer Variables
     let timerInterval = null;
     let timeLeftSeconds = 0;
     let isQuizActive = false;
@@ -243,9 +241,13 @@
         idx++; show();
     });
 
+    /* =========================================================================
+       LOAD COURSE & RETAKE CHECK (FIXED FOR BOTH PASS AND FAIL)
+       ========================================================================= */
     async function loadCourse() {
         if (!courseId) { document.getElementById('title').textContent = 'Course ID not found!'; return; }
 
+        // Retake & Attempt Verification from Database
         if (canSave) {
             const { data: doneRecord } = await supabaseClient
                 .from('qat_completed_courses')
@@ -255,13 +257,16 @@
                 .maybeSingle();
 
             if (doneRecord) {
-                if (doneRecord.passed === true && !doneRecord.retake_allowed) {
+                // Pass හෝ Fail වී ඇති නමුත් Retake අවසර දී නැතිනම් -> Lock වේ!
+                if (!doneRecord.retake_allowed) {
+                    const statusText = doneRecord.passed ? 'සාර්ථකව සමත් වී ඇත (Passed)' : 'අසමත් වී ඇත (Failed)';
                     document.getElementById('title').textContent = doneRecord.course_name || 'Course Completed';
-                    document.getElementById('retake-blocked-msg').innerHTML = `ඔබ <b>${doneRecord.complete_date || 'මීට පෙර'}</b> දින ලකුණු <b>${doneRecord.score || 0} / ${doneRecord.total_marks || 0}</b> ක් ලබාගනිමින් මෙම පාඨමාලාව සාර්ථකව සම්පූර්ණ කර ඇත. නැවත හැදෑරීම සඳහා ඔබගේ Trainer හෝ Department Head ගේ අවසරය ලබාගන්න.`;
+                    document.getElementById('retake-blocked-msg').innerHTML = `ඔබ <b>${doneRecord.complete_date || 'මීට පෙර'}</b> දින ලකුණු <b>${doneRecord.score || 0} / ${doneRecord.total_marks || 0}</b> ක් ලබාගනිමින් මෙම පාඨමාලාවෙන් <b>${statusText}</b>. නැවත හැදෑරීම සඳහා ඔබගේ Trainer හෝ Department Head ගේ අවසරය ලබාගන්න.`;
                     document.getElementById('retake-blocked-box').classList.remove('hidden');
                     document.getElementById('nav').classList.add('hidden');
                     return;
-                } else if (doneRecord.retake_allowed === true) {
+                } else {
+                    // Retake අවසර දී ඇත්නම් -> විවෘත වේ!
                     document.getElementById('retake-active-box').classList.remove('hidden');
                 }
             }
@@ -393,7 +398,6 @@
             else document.exitFullscreen();
         });
 
-        // Block Keyboard Arrow Seeking
         window.addEventListener('keydown', (e) => {
             if (steps[idx] === 'video') {
                 if (e.key === 'ArrowRight' || e.key === 'PageUp' || e.key === 'l' || e.key === 'L') {
@@ -418,13 +422,9 @@
             durTimeEl.textContent = fmtTime(v.duration);
         });
 
-        // =====================================================================
-        // STRICT INCREMENTAL TIME TRACKING & CHECKPOINT ENGINE
-        // =====================================================================
         v.addEventListener('timeupdate', () => {
             curTimeEl.textContent = fmtTime(v.currentTime);
 
-            // Update Non-Seekable Progress Fill
             if (v.duration > 0) {
                 const pct = (v.currentTime / v.duration) * 100;
                 progressFill.style.width = `${pct}%`;
@@ -465,9 +465,7 @@
             }
         });
 
-        // =====================================================================
-        // ENDED EVENT: FIRES ONLY AT 100% TRUE LAST SECOND OF THE VIDEO!
-        // =====================================================================
+        // 100% True End Event
         v.addEventListener('ended', () => {
             if (v.duration > 0 && v.currentTime >= v.duration - 0.3) {
                 playIcon.classList.remove('hidden');
@@ -515,12 +513,12 @@
 
         videoEnded = true;
 
-        // 👈 DIRECTLY UNLOCK NEXT BUTTON!
+        // DIRECTLY UNLOCK NEXT BUTTON!
         const nextBtn = document.getElementById('next-btn');
         if (nextBtn) {
             nextBtn.disabled = false;
             nextBtn.classList.remove('opacity-40', 'cursor-not-allowed', 'pointer-events-none');
-            nextBtn.classList.add('animate-bounce'); // Visual callout
+            nextBtn.classList.add('animate-bounce');
         }
 
         const statusText = document.getElementById('video-status-text');
@@ -666,6 +664,9 @@
         }).join('');
     }
 
+    /* =========================================================================
+       SUBMIT QUIZ: SECURE SERVER-SIDE SCORING (HANDLES BOTH PASS & FAIL)
+       ========================================================================= */
     async function submitQuiz(autoSubmit = false) {
         clearInterval(timerInterval);
         document.getElementById('quiz-timer-badge')?.classList.add('hidden');
@@ -699,6 +700,7 @@
         const courseDept = deptFromUrl || course.department || 'Training';
 
         try {
+            // Evaluates securely in Postgres: Saves Passed or Failed status to DB!
             const { data: result, error: rpcErr } = await supabaseClient.rpc('submit_secure_quiz', {
                 p_course_id: String(course.id),
                 p_qat_gid: String(session.gid),
@@ -718,11 +720,11 @@
                 ? `<div class="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto text-3xl font-bold">✓</div>
                    <h2 class="text-2xl font-bold text-stone-900 mt-2">Congratulations, you passed!</h2>`
                 : `<div class="w-16 h-16 bg-rose-100 text-rose-600 rounded-full flex items-center justify-center mx-auto text-3xl font-bold">✗</div>
-                   <h2 class="text-2xl font-bold text-stone-900 mt-2">ඔබ සමත් වූයේ නැත</h2>`;
+                   <h2 class="text-2xl font-bold text-stone-900 mt-2">ඔබ සමත් වූයේ නැත (Failed)</h2>`;
 
             el.innerHTML += `
                 <p class="text-stone-700 mt-2">Score: <b>${result.score} / ${result.total_marks}</b> (${result.percent}%) | Pass Mark: <b>${result.pass_mark}%</b></p>
-                <p class="text-xs text-stone-500 mt-1">${passed ? 'ප්‍රතිඵලය සාර්ථකව පද්ධතියේ සටහන් විය.' : 'නැවත හැදෑරීම සඳහා ඔබගේ Trainer හෝ Department Head ගේ අවසරය ලබාගන්න.'}</p>
+                <p class="text-xs text-stone-500 mt-1">${passed ? 'ප්‍රතිඵලය සාර්ථකව පද්ධතියේ සටහන් විය.' : 'මෙම පාඨමාලාව නැවත හැදෑරීම සඳහා ඔබගේ Trainer හෝ Department Head ගේ අවසරය ලබාගන්න.'}</p>
                 <div class="flex gap-3 justify-center pt-4">
                     <a href="qat-dashboard.html" class="py-2.5 px-6 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl text-sm transition">Go to Dashboard</a>
                 </div>
