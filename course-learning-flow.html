@@ -64,6 +64,7 @@
 
             <!-- Custom Controls -->
             <div class="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/90 via-black/50 to-transparent p-4 pt-8 z-30 flex flex-col gap-2.5">
+                <!-- Visual-Only Progress Bar (pointer-events-none completely makes forward dragging impossible!) -->
                 <div class="w-full h-1.5 bg-white/20 rounded-full overflow-hidden pointer-events-none select-none">
                     <div id="video-progress-fill" class="h-full bg-blue-500 w-0 transition-all duration-150"></div>
                 </div>
@@ -96,15 +97,8 @@
         </div>
         
         <div class="p-3 bg-blue-50 border border-blue-100 rounded-xl flex items-center justify-between text-xs text-blue-800 font-medium">
-            <span>වීඩියෝව සම්පූර්ණයෙන්ම නරඹා අවසානයේ "Mark Video as Watched" ඔබන්න. Forward Skip කිරීම තහනම්ය.</span>
+            <span>වීඩියෝව සම්පූර්ණයෙන්ම නරඹා අවසන් වූ පසු "Next" බොත්තම සක්‍රිය වේ. Forward Skip කිරීම තහනම්ය.</span>
             <span id="video-status-text" class="font-bold"></span>
-        </div>
-
-        <div class="flex justify-end pt-1">
-            <button type="button" id="mark-watched-btn" disabled class="py-2.5 px-5 bg-stone-200 text-stone-400 font-semibold rounded-xl text-xs transition cursor-not-allowed flex items-center gap-2">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
-                <span id="mark-watched-btn-text">Mark Video as Watched</span>
-            </button>
         </div>
     </div>
 
@@ -152,13 +146,14 @@
 
     let course = null, quizzes = [], videoQs = [], steps = [], idx = 0, startedAt = null;
     
-    let videoEnded = false;
-    let videoMarkedWatched = false;
+    // Strict Progression State
+    let videoEnded = false; // 👈 True ONLY when video 100% finishes naturally
     let maxWatchedTime = 0;
     let lastValidTime = 0;
     let checkpoints = [];
     let cpQuestionIndices = { 0: 0, 1: 0, 2: 0 };
 
+    // Timer Variables
     let timerInterval = null;
     let timeLeftSeconds = 0;
     let isQuizActive = false;
@@ -172,6 +167,9 @@
         return arr;
     }
 
+    /* =========================================================================
+       SHOW STEP: NEXT BUTTON IS DISABLED ON VIDEO STEP UNTIL VIDEO 100% ENDS
+       ========================================================================= */
     function show() {
         document.querySelectorAll('[id^="step-"]').forEach(el => el.classList.add('hidden'));
         const s = steps[idx];
@@ -183,23 +181,15 @@
         document.getElementById('progress').textContent = last ? '' : `Step ${idx + 1} / ${steps.length - 1}`;
 
         const nextBtn = document.getElementById('next-btn');
-        const markBtn = document.getElementById('mark-watched-btn');
 
+        // On video step: Next button is locked until video ends!
         if (s === 'video') {
-            if (!videoMarkedWatched) {
+            if (!videoEnded) {
                 nextBtn.disabled = true;
                 nextBtn.classList.add('opacity-40', 'cursor-not-allowed', 'pointer-events-none');
             } else {
                 nextBtn.disabled = false;
                 nextBtn.classList.remove('opacity-40', 'cursor-not-allowed', 'pointer-events-none');
-            }
-
-            if (!videoEnded) {
-                markBtn.disabled = true;
-                markBtn.className = 'py-2.5 px-5 bg-stone-200 text-stone-400 font-semibold rounded-xl text-xs transition cursor-not-allowed flex items-center gap-2';
-            } else if (!videoMarkedWatched) {
-                markBtn.disabled = false;
-                markBtn.className = 'py-2.5 px-5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl text-xs transition shadow-sm flex items-center gap-2 cursor-pointer animate-bounce';
             }
         } else {
             nextBtn.disabled = false;
@@ -244,8 +234,8 @@
     
     document.getElementById('next-btn').addEventListener('click', () => {
         if (steps[idx] === 'video') {
-            if (!videoEnded || !videoMarkedWatched) {
-                return alert('වීඩියෝව සම්පූර්ණයෙන්ම නරඹා අවසානයේ "Mark Video as Watched" බොත්තම Click කළ යුතුය.');
+            if (!videoEnded) {
+                return alert('වීඩියෝව සම්පූර්ණයෙන්ම නරඹා අවසන් කළ යුතුය.');
             }
         }
         if (steps[idx] === 'final-quiz') return submitQuiz(false);
@@ -253,13 +243,9 @@
         idx++; show();
     });
 
-    /* =========================================================================
-       LOAD COURSE & RETAKE PERMISSION VERIFICATION
-       ========================================================================= */
     async function loadCourse() {
         if (!courseId) { document.getElementById('title').textContent = 'Course ID not found!'; return; }
 
-        // Retake Verification from DB
         if (canSave) {
             const { data: doneRecord } = await supabaseClient
                 .from('qat_completed_courses')
@@ -269,7 +255,6 @@
                 .maybeSingle();
 
             if (doneRecord) {
-                // If already completed AND retake is NOT granted -> Lock Screen!
                 if (doneRecord.passed === true && !doneRecord.retake_allowed) {
                     document.getElementById('title').textContent = doneRecord.course_name || 'Course Completed';
                     document.getElementById('retake-blocked-msg').innerHTML = `ඔබ <b>${doneRecord.complete_date || 'මීට පෙර'}</b> දින ලකුණු <b>${doneRecord.score || 0} / ${doneRecord.total_marks || 0}</b> ක් ලබාගනිමින් මෙම පාඨමාලාව සාර්ථකව සම්පූර්ණ කර ඇත. නැවත හැදෑරීම සඳහා ඔබගේ Trainer හෝ Department Head ගේ අවසරය ලබාගන්න.`;
@@ -277,7 +262,6 @@
                     document.getElementById('nav').classList.add('hidden');
                     return;
                 } else if (doneRecord.retake_allowed === true) {
-                    // Retake is unlocked by Trainer / Head / General Admin!
                     document.getElementById('retake-active-box').classList.remove('hidden');
                 }
             }
@@ -330,6 +314,9 @@
         show();
     }
 
+    /* =========================================================================
+       LMS IN-HOUSE CUSTOM VIDEO PLAYER (100% UNBEATABLE ANTI-SKIP SYSTEM)
+       ========================================================================= */
     function setupLMSPlayer(data) {
         const v = document.getElementById('lms-video');
         const playBtn = document.getElementById('ctrl-play-btn');
@@ -406,6 +393,7 @@
             else document.exitFullscreen();
         });
 
+        // Block Keyboard Arrow Seeking
         window.addEventListener('keydown', (e) => {
             if (steps[idx] === 'video') {
                 if (e.key === 'ArrowRight' || e.key === 'PageUp' || e.key === 'l' || e.key === 'L') {
@@ -430,9 +418,13 @@
             durTimeEl.textContent = fmtTime(v.duration);
         });
 
+        // =====================================================================
+        // STRICT INCREMENTAL TIME TRACKING & CHECKPOINT ENGINE
+        // =====================================================================
         v.addEventListener('timeupdate', () => {
             curTimeEl.textContent = fmtTime(v.currentTime);
 
+            // Update Non-Seekable Progress Fill
             if (v.duration > 0) {
                 const pct = (v.currentTime / v.duration) * 100;
                 progressFill.style.width = `${pct}%`;
@@ -473,7 +465,9 @@
             }
         });
 
-        // 100% True End Event
+        // =====================================================================
+        // ENDED EVENT: FIRES ONLY AT 100% TRUE LAST SECOND OF THE VIDEO!
+        // =====================================================================
         v.addEventListener('ended', () => {
             if (v.duration > 0 && v.currentTime >= v.duration - 0.3) {
                 playIcon.classList.remove('hidden');
@@ -509,6 +503,9 @@
         }
     }
 
+    /* =========================================================================
+       CALLED ONLY WHEN VIDEO REACHES 100% TRUE COMPLETION: DIRECTLY UNLOCKS NEXT
+       ========================================================================= */
     function onVideoFinished() {
         const allPassed = checkpoints.every(c => c.passed);
         if (!allPassed) {
@@ -518,52 +515,20 @@
 
         videoEnded = true;
 
-        const markBtn = document.getElementById('mark-watched-btn');
-        const markBtnText = document.getElementById('mark-watched-btn-text');
-        if (markBtn) {
-            markBtn.disabled = false;
-            markBtn.className = 'py-2.5 px-5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl text-xs transition shadow-sm flex items-center gap-2 cursor-pointer animate-bounce';
-            if (markBtnText) markBtnText.textContent = 'Mark Video as Watched (Click Here)';
-        }
-
-        const nextBtn = document.getElementById('next-btn');
-        if (nextBtn) {
-            nextBtn.disabled = true;
-            nextBtn.classList.add('opacity-40', 'cursor-not-allowed', 'pointer-events-none');
-        }
-
-        const statusText = document.getElementById('video-status-text');
-        if (statusText) {
-            statusText.textContent = '✓ වීඩියෝව අවසන්! දැන් "Mark Video as Watched" බොත්තම ඔබන්න.';
-            statusText.className = 'font-bold text-emerald-600';
-        }
-    }
-
-    document.getElementById('mark-watched-btn').addEventListener('click', function() {
-        if (!videoEnded) {
-            return alert('වීඩියෝව සම්පූර්ණයෙන්ම නරඹා අවසන් වන තුරු තහවුරු කළ නොහැක.');
-        }
-
-        videoMarkedWatched = true;
-        this.disabled = true;
-        this.className = 'py-2.5 px-5 bg-emerald-50 text-emerald-700 font-semibold rounded-xl text-xs border border-emerald-200 flex items-center gap-2 cursor-default';
-        this.innerHTML = `
-            <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
-            <span>✓ Video Marked as Watched</span>
-        `;
-
+        // 👈 DIRECTLY UNLOCK NEXT BUTTON!
         const nextBtn = document.getElementById('next-btn');
         if (nextBtn) {
             nextBtn.disabled = false;
             nextBtn.classList.remove('opacity-40', 'cursor-not-allowed', 'pointer-events-none');
+            nextBtn.classList.add('animate-bounce'); // Visual callout
         }
 
         const statusText = document.getElementById('video-status-text');
         if (statusText) {
-            statusText.textContent = '✓ සාර්ථකව තහවුරු විය. ඔබට දැන් "Next" ඔබා ඉදිරියට යා හැක.';
+            statusText.textContent = '✓ වීඩියෝව සම්පූර්ණයි! "Next" ඔබා ඉදිරියට යන්න.';
             statusText.className = 'font-bold text-emerald-600';
         }
-    });
+    }
 
     function triggerCheckpoint(v, cp, ci) {
         cp.active = true;
