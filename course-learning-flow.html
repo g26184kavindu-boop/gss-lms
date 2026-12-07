@@ -12,7 +12,7 @@
     <script src="lms-auth.js"></script>
     <script>LMS.guard(['qat', 'admin', 'super_admin']);</script>
     <style>
-        /* Transparent Shields: Zero ugly black boxes, keeps Play/Pause & Volume open, blocks Seeking */
+        /* Transparent Shields: Zero ugly black boxes, keeps Play/Pause, Volume & Zoom open, blocks Seeking */
         .drive-topbar-shield {
             position: absolute;
             top: 0;
@@ -26,7 +26,7 @@
         .drive-left-shield {
             position: absolute;
             top: 52px;
-            bottom: 94px;
+            bottom: 136px;
             left: 0;
             width: 30%;
             background: transparent;
@@ -36,45 +36,59 @@
         .drive-right-shield {
             position: absolute;
             top: 52px;
-            bottom: 94px;
+            bottom: 136px;
             right: 0;
             width: 30%;
             background: transparent;
             z-index: 25;
             cursor: not-allowed;
         }
-        /* Invisible shield over Google Drive seekbar (54px-94px from bottom) */
+        /* Wide invisible shield over Google Drive seekbar (52px-136px from bottom) */
         .drive-timeline-shield {
             position: absolute;
-            bottom: 54px;
+            bottom: 52px;
             left: 0;
             right: 0;
-            height: 40px;
+            height: 84px;
             background: transparent;
             z-index: 26;
             cursor: not-allowed;
         }
-        /* Blocks -10s / +10s buttons while leaving Play/Pause (left of 108px) open */
+        /* Blocks -10s / +10s & timestamp while leaving Play/Pause (left of 108px) & Volume (right of 290px) open */
         .drive-skipbtn-shield {
             position: absolute;
             bottom: 0;
             left: 108px;
-            width: 98px;
-            height: 55px;
+            right: 290px;
+            height: 52px;
             background: transparent;
             z-index: 26;
             cursor: not-allowed;
         }
-        /* Blocks CC, 1x speed & Drive settings/fullscreen while leaving Volume (right:152px+) open */
+        /* Blocks CC, 1x speed & Drive settings/fullscreen while leaving Volume (right:152px-290px) open */
         .drive-settings-shield {
             position: absolute;
             bottom: 0;
             right: 0;
             width: 152px;
-            height: 55px;
+            height: 52px;
             background: transparent;
             z-index: 26;
             cursor: not-allowed;
+        }
+        @media (max-width: 639px) {
+            .drive-timeline-shield {
+                bottom: 46px;
+                height: 84px;
+            }
+            .drive-skipbtn-shield {
+                left: 92px;
+                right: auto;
+                width: 105px;
+            }
+            .drive-settings-shield {
+                width: 135px;
+            }
         }
     </style>
 </head>
@@ -119,6 +133,9 @@
             <!-- Box where iframe or video is rendered -->
             <div id="video-box" class="w-full h-full"></div>
 
+            <!-- Non-blocking Anti-Skip Warning Toast -->
+            <div id="no-skip-toast" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-[35] px-3.5 py-1.5 rounded-lg bg-rose-600/95 text-white text-xs font-semibold shadow-lg pointer-events-none whitespace-nowrap"></div>
+
             <!-- Safe Zoom In / Zoom Out (Fullscreen) Button for Drive Video -->
             <button id="drive-zoom-btn" type="button" class="hidden absolute top-3 right-3 z-[30] px-2.5 py-1.5 rounded-lg bg-black/60 hover:bg-black/80 text-white text-xs font-semibold backdrop-blur-sm border border-white/15 flex items-center gap-1.5 transition shadow-md cursor-pointer" title="Zoom In (Fullscreen)">
                 <svg id="drive-zoom-icon-in" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -129,7 +146,7 @@
                 </svg>
             </button>
 
-            <!-- Transparent Anti-Skip Click Shields (Leaves Play/Pause & Volume open) -->
+            <!-- Transparent Anti-Skip Click Shields (Leaves Play/Pause, Volume & Zoom open) -->
             <div id="drive-topbar-blocker" class="drive-topbar-shield hidden" title="නව Tab එකකින් විවෘත කිරීම තහනම්ය"></div>
             <div id="drive-left-blocker" class="drive-left-shield hidden" title="Skip කිරීම තහනම්ය"></div>
             <div id="drive-right-blocker" class="drive-right-shield hidden" title="Forward Skip කිරීම තහනම්ය"></div>
@@ -202,13 +219,19 @@
        GLOBAL ANTI-SKIP KEYBOARD, FULLSCREEN ZOOM & IFRAME FOCUS GUARD
        ========================================================================= */
     let lastSkipWarnAt = 0;
+    let toastTimerId = null;
     let focusPollId = null;
 
     function warnNoSkip(msg = '⚠️ වීඩියෝව Skip කිරීම තහනම්! Keyboard arrow keys සහ Seekbar අවහිර කර ඇත.') {
         const now = Date.now();
-        if (now - lastSkipWarnAt > 2000) {
-            lastSkipWarnAt = now;
-            alert(msg);
+        if (now - lastSkipWarnAt < 1200) return;
+        lastSkipWarnAt = now;
+        const toast = document.getElementById('no-skip-toast');
+        if (toast) {
+            toast.textContent = msg;
+            toast.classList.remove('hidden');
+            clearTimeout(toastTimerId);
+            toastTimerId = setTimeout(() => toast.classList.add('hidden'), 2200);
         }
     }
 
@@ -487,7 +510,7 @@
 
         const driveId = getDriveId(data.drive_file_id) || getDriveId(data.video_url);
 
-        // 1. GOOGLE DRIVE PLAYER WITH TRANSPARENT SEEKBAR/SKIP SHIELDS (PLAY/PAUSE & VOLUME OPEN)
+        // 1. GOOGLE DRIVE PLAYER WITH WIDE TRANSPARENT SEEKBAR SHIELD (PLAY/PAUSE, VOLUME & ZOOM OPEN)
         if (driveId) {
             box.innerHTML = `
                 <iframe id="drive-player-iframe" tabindex="-1" src="https://drive.google.com/file/d/${driveId}/preview" class="w-full h-full rounded-2xl" allow="autoplay" frameborder="0"></iframe>
@@ -508,19 +531,21 @@
             const bindShield = (id, msg) => {
                 const el = document.getElementById(id);
                 if (!el) return;
-                el.onclick = () => {
+                const stopAndWarn = (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
                     wrapper?.focus({ preventScroll: true });
                     warnNoSkip(msg);
                 };
-                el.onmousedown = (e) => {
+                el.addEventListener('click', stopAndWarn);
+                el.addEventListener('mousedown', stopAndWarn);
+                el.addEventListener('pointerdown', (e) => {
                     e.preventDefault();
                     wrapper?.focus({ preventScroll: true });
-                    if (msg !== null) warnNoSkip(msg);
-                };
-                el.ondblclick = (e) => {
-                    e.preventDefault();
-                    warnNoSkip(msg);
-                };
+                });
+                el.addEventListener('touchstart', stopAndWarn, { passive: false });
+                el.addEventListener('dblclick', stopAndWarn);
+                el.addEventListener('wheel', (e) => e.preventDefault(), { passive: false });
             };
 
             bindShield('drive-topbar-blocker', '⚠️ නව Tab එකකින් විවෘත කිරීම තහනම්ය.');
