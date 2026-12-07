@@ -12,119 +12,69 @@
     <script src="lms-auth.js"></script>
     <script>LMS.guard(['qat', 'admin', 'super_admin']);</script>
     <style>
-        /* Top-right pop-out icon opaque cover & blocker */
-        .drive-popout-shield {
-            position: absolute;
-            top: 0;
-            right: 0;
-            width: 64px;
-            height: 56px;
-            background: #000;
-            z-index: 27;
-            cursor: not-allowed;
-        }
-        /* Initial surface shields around center Play button (until Play is clicked) */
-        .drive-init-top {
+        /* Transparent Shields: Zero ugly black boxes, keeps Play/Pause & Volume open, blocks Seeking */
+        .drive-topbar-shield {
             position: absolute;
             top: 0;
             left: 0;
             right: 0;
-            bottom: calc(50% + 38px);
+            height: 52px;
             background: transparent;
             z-index: 25;
             cursor: not-allowed;
         }
-        .drive-init-bottom {
+        .drive-left-shield {
             position: absolute;
-            top: calc(50% + 38px);
+            top: 52px;
+            bottom: 94px;
             left: 0;
-            right: 0;
-            bottom: 96px;
+            width: 30%;
             background: transparent;
             z-index: 25;
             cursor: not-allowed;
         }
-        .drive-init-left {
+        .drive-right-shield {
             position: absolute;
-            top: calc(50% - 38px);
-            bottom: calc(50% - 38px);
-            left: 0;
-            right: calc(50% + 48px);
-            background: transparent;
-            z-index: 25;
-            cursor: not-allowed;
-        }
-        .drive-init-right {
-            position: absolute;
-            top: calc(50% - 38px);
-            bottom: calc(50% - 38px);
+            top: 52px;
+            bottom: 94px;
             right: 0;
-            left: calc(50% + 48px);
+            width: 30%;
             background: transparent;
             z-index: 25;
             cursor: not-allowed;
         }
-        /* Full upper surface shield activated once video starts */
-        .drive-full-surface-shield {
-            position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 96px;
-            background: transparent;
-            z-index: 25;
-            cursor: not-allowed;
-        }
-        /* Opaque Shield (54px-96px) to hide & block Google Drive seekbar completely */
+        /* Invisible shield over Google Drive seekbar (54px-94px from bottom) */
         .drive-timeline-shield {
             position: absolute;
             bottom: 54px;
             left: 0;
             right: 0;
-            height: 42px;
-            background: #000;
+            height: 40px;
+            background: transparent;
             z-index: 26;
             cursor: not-allowed;
         }
-        /* Seals outer margin around Play/Pause pill */
-        .drive-margin-left {
+        /* Blocks -10s / +10s buttons while leaving Play/Pause (left of 108px) open */
+        .drive-skipbtn-shield {
             position: absolute;
             bottom: 0;
-            left: 0;
-            width: 12px;
+            left: 108px;
+            width: 98px;
             height: 55px;
-            background: #000;
+            background: transparent;
             z-index: 26;
             cursor: not-allowed;
         }
-        .drive-margin-bottom {
+        /* Blocks CC, 1x speed & Drive settings/fullscreen while leaving Volume (right:152px+) open */
+        .drive-settings-shield {
             position: absolute;
             bottom: 0;
-            left: 12px;
-            width: 92px;
-            height: 12px;
-            background: #000;
-            z-index: 26;
-            cursor: not-allowed;
-        }
-        /* Opaque Shield to hide & block -10s/+10s, Speed (1x), CC & Settings (leaves ONLY Play/Pause clickable) */
-        .drive-controls-shield {
-            position: absolute;
-            bottom: 0;
-            left: 104px;
             right: 0;
+            width: 152px;
             height: 55px;
-            background: #000;
+            background: transparent;
             z-index: 26;
             cursor: not-allowed;
-        }
-        @media (max-width: 639px) {
-            .drive-margin-bottom {
-                width: 76px;
-            }
-            .drive-controls-shield {
-                left: 88px;
-            }
         }
     </style>
 </head>
@@ -163,23 +113,29 @@
         <p id="preview-note" class="hidden text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-3 font-medium">Preview Mode: Admin / Super Admin ගේ ලකුණු සටහන් නොවේ.</p>
     </div>
 
-    <!-- Step 2: Video Player with Strict Anti-Skip Shields & Keyboard Lock -->
+    <!-- Step 2: Video Player with Transparent Anti-Skip Shields, Volume, Play/Pause & Safe Zoom In/Out -->
     <div id="step-video" class="hidden space-y-4">
         <div id="video-wrapper" tabindex="-1" oncontextmenu="return false;" class="relative bg-black rounded-2xl overflow-hidden aspect-video shadow-2xl outline-none select-none">
             <!-- Box where iframe or video is rendered -->
             <div id="video-box" class="w-full h-full"></div>
 
-            <!-- Anti-Skip Click & Visual Shields -->
-            <div id="drive-popout-blocker" class="drive-popout-shield hidden" title="නව Tab එකකින් විවෘත කිරීම තහනම්ය"></div>
-            <div id="drive-init-top" class="drive-init-top hidden"></div>
-            <div id="drive-init-bottom" class="drive-init-bottom hidden"></div>
-            <div id="drive-init-left" class="drive-init-left hidden" title="Skip කිරීම තහනම්ය"></div>
-            <div id="drive-init-right" class="drive-init-right hidden" title="Forward Skip කිරීම තහනම්ය"></div>
-            <div id="drive-full-surface" class="drive-full-surface-shield hidden" title="Skip කිරීම තහනම්ය"></div>
+            <!-- Safe Zoom In / Zoom Out (Fullscreen) Button for Drive Video -->
+            <button id="drive-zoom-btn" type="button" class="hidden absolute top-3 right-3 z-[30] px-2.5 py-1.5 rounded-lg bg-black/60 hover:bg-black/80 text-white text-xs font-semibold backdrop-blur-sm border border-white/15 flex items-center gap-1.5 transition shadow-md cursor-pointer" title="Zoom In (Fullscreen)">
+                <svg id="drive-zoom-icon-in" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+                </svg>
+                <svg id="drive-zoom-icon-out" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3" />
+                </svg>
+            </button>
+
+            <!-- Transparent Anti-Skip Click Shields (Leaves Play/Pause & Volume open) -->
+            <div id="drive-topbar-blocker" class="drive-topbar-shield hidden" title="නව Tab එකකින් විවෘත කිරීම තහනම්ය"></div>
+            <div id="drive-left-blocker" class="drive-left-shield hidden" title="Skip කිරීම තහනම්ය"></div>
+            <div id="drive-right-blocker" class="drive-right-shield hidden" title="Forward Skip කිරීම තහනම්ය"></div>
             <div id="drive-timeline-blocker" class="drive-timeline-shield hidden" title="Forward Skip කිරීම තහනම්ය"></div>
-            <div id="drive-margin-left" class="drive-margin-left hidden"></div>
-            <div id="drive-margin-bottom" class="drive-margin-bottom hidden"></div>
-            <div id="drive-controls-blocker" class="drive-controls-shield hidden" title="Settings / Speed / Skip අවහිර කර ඇත"></div>
+            <div id="drive-skipbtn-blocker" class="drive-skipbtn-shield hidden" title="Skip කිරීම තහනම්ය"></div>
+            <div id="drive-settings-blocker" class="drive-settings-shield hidden" title="Speed / Settings අවහිර කර ඇත"></div>
 
             <!-- Checkpoint Overlay -->
             <div id="cp-overlay" class="hidden absolute inset-0 bg-white/95 backdrop-blur-sm z-40 overflow-y-auto p-6 flex flex-col justify-center"></div>
@@ -235,7 +191,6 @@
 
     let course = null, quizzes = [], videoQs = [], steps = [], idx = 0, startedAt = null;
     let videoEnded = false;
-    let driveStarted = false;
     let checkpoints = [];
     let cpQuestionIndices = { 0: 0, 1: 0, 2: 0 };
 
@@ -244,7 +199,7 @@
     let isQuizActive = false;
 
     /* =========================================================================
-       GLOBAL ANTI-SKIP KEYBOARD & IFRAME FOCUS GUARD
+       GLOBAL ANTI-SKIP KEYBOARD, FULLSCREEN ZOOM & IFRAME FOCUS GUARD
        ========================================================================= */
     let lastSkipWarnAt = 0;
     let focusPollId = null;
@@ -261,15 +216,6 @@
         return steps[idx] === 'video' && !document.getElementById('step-video').classList.contains('hidden');
     }
 
-    function lockUpperSurfaceAfterPlay() {
-        if (driveStarted) return;
-        driveStarted = true;
-        ['drive-init-top', 'drive-init-bottom', 'drive-init-left', 'drive-init-right'].forEach(id => {
-            document.getElementById(id)?.classList.add('hidden');
-        });
-        document.getElementById('drive-full-surface')?.classList.remove('hidden');
-    }
-
     function reclaimFocusFromPlayer() {
         if (!isVideoStepActive()) return;
         const wrapper = document.getElementById('video-wrapper');
@@ -281,6 +227,30 @@
             } catch (e) {}
         }
     }
+
+    async function toggleSafeFullscreen() {
+        const wrapper = document.getElementById('video-wrapper');
+        if (!wrapper) return;
+        try {
+            if (!document.fullscreenElement) {
+                await wrapper.requestFullscreen();
+            } else {
+                await document.exitFullscreen();
+            }
+        } catch (e) {}
+        wrapper.focus({ preventScroll: true });
+    }
+
+    document.addEventListener('fullscreenchange', () => {
+        const isFs = Boolean(document.fullscreenElement);
+        document.getElementById('drive-zoom-icon-in')?.classList.toggle('hidden', isFs);
+        document.getElementById('drive-zoom-icon-out')?.classList.toggle('hidden', !isFs);
+        const btn = document.getElementById('drive-zoom-btn');
+        if (btn) btn.title = isFs ? 'Zoom Out (Exit Fullscreen)' : 'Zoom In (Fullscreen)';
+        const htmlFsBtn = document.getElementById('html-zoom-btn');
+        if (htmlFsBtn) htmlFsBtn.textContent = isFs ? 'Zoom Out' : 'Zoom In';
+        setTimeout(reclaimFocusFromPlayer, 50);
+    });
 
     const BLOCKED_SKIP_KEYS = new Set([
         'ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown',
@@ -332,11 +302,7 @@
     window.addEventListener('keyup', handleGlobalKeyLock, true);
     window.addEventListener('keypress', handleGlobalKeyLock, true);
     window.addEventListener('blur', () => {
-        if (!isVideoStepActive()) return;
-        if (document.activeElement?.id === 'drive-player-iframe') {
-            setTimeout(lockUpperSurfaceAfterPlay, 400);
-        }
-        setTimeout(reclaimFocusFromPlayer, 50);
+        if (isVideoStepActive()) setTimeout(reclaimFocusFromPlayer, 50);
     });
 
     function shuffle(array) {
@@ -499,11 +465,12 @@
     }
 
     /* =========================================================================
-       SMART VIDEO PLAYER WITH STRICT ANTI-SKIP SHIELDS & KEYBOARD LOCK
+       SMART VIDEO PLAYER WITH TRANSPARENT ANTI-SKIP SHIELDS & SAFE FULLSCREEN
        ========================================================================= */
     function setupSmartVideo(data) {
         const wrapper = document.getElementById('video-wrapper');
         const box = document.getElementById('video-box');
+        const zoomBtn = document.getElementById('drive-zoom-btn');
         const statusText = document.getElementById('video-status-text');
 
         checkpoints = videoQs.filter(p => p.pause_time != null).sort((a, b) => a.pause_time - b.pause_time);
@@ -520,48 +487,48 @@
 
         const driveId = getDriveId(data.drive_file_id) || getDriveId(data.video_url);
 
-        // 1. GOOGLE DRIVE PLAYER WITH OPAQUE SEEKBAR COVER & FULL MOUSE LOCK
+        // 1. GOOGLE DRIVE PLAYER WITH TRANSPARENT SEEKBAR/SKIP SHIELDS (PLAY/PAUSE & VOLUME OPEN)
         if (driveId) {
             box.innerHTML = `
                 <iframe id="drive-player-iframe" tabindex="-1" src="https://drive.google.com/file/d/${driveId}/preview" class="w-full h-full rounded-2xl" allow="autoplay" frameborder="0"></iframe>
             `;
 
-            [
-                'drive-popout-blocker',
-                'drive-init-top',
-                'drive-init-bottom',
-                'drive-init-left',
-                'drive-init-right',
-                'drive-timeline-blocker',
-                'drive-margin-left',
-                'drive-margin-bottom',
-                'drive-controls-blocker'
-            ].forEach(id => document.getElementById(id)?.classList.remove('hidden'));
+            zoomBtn.classList.remove('hidden');
+            zoomBtn.onclick = toggleSafeFullscreen;
 
-            const blockWithMsg = (msg) => (e) => {
-                if (e && (e.type === 'mousedown' || e.type === 'dblclick')) e.preventDefault();
-                wrapper?.focus({ preventScroll: true });
-                if (msg !== null) warnNoSkip(msg);
-            };
+            [
+                'drive-topbar-blocker',
+                'drive-left-blocker',
+                'drive-right-blocker',
+                'drive-timeline-blocker',
+                'drive-skipbtn-blocker',
+                'drive-settings-blocker'
+            ].forEach(id => document.getElementById(id)?.classList.remove('hidden'));
 
             const bindShield = (id, msg) => {
                 const el = document.getElementById(id);
                 if (!el) return;
-                el.onclick = blockWithMsg(msg);
-                el.onmousedown = blockWithMsg(null);
-                el.ondblclick = blockWithMsg(msg);
+                el.onclick = () => {
+                    wrapper?.focus({ preventScroll: true });
+                    warnNoSkip(msg);
+                };
+                el.onmousedown = (e) => {
+                    e.preventDefault();
+                    wrapper?.focus({ preventScroll: true });
+                    if (msg !== null) warnNoSkip(msg);
+                };
+                el.ondblclick = (e) => {
+                    e.preventDefault();
+                    warnNoSkip(msg);
+                };
             };
 
-            bindShield('drive-popout-blocker', '⚠️ නව Tab එකකින් විවෘත කිරීම තහනම්ය.');
-            bindShield('drive-init-top', undefined);
-            bindShield('drive-init-bottom', undefined);
-            bindShield('drive-init-left', undefined);
-            bindShield('drive-init-right', undefined);
-            bindShield('drive-full-surface', '⚠️ වීඩියෝව Skip කිරීම තහනම්ය. Pause කිරීමට පහළ වම් කෙළවරේ Play/Pause භාවිතා කරන්න.');
+            bindShield('drive-topbar-blocker', '⚠️ නව Tab එකකින් විවෘත කිරීම තහනම්ය.');
+            bindShield('drive-left-blocker', undefined);
+            bindShield('drive-right-blocker', undefined);
             bindShield('drive-timeline-blocker', undefined);
-            bindShield('drive-margin-left', null);
-            bindShield('drive-margin-bottom', null);
-            bindShield('drive-controls-blocker', '⚠️ Playback Speed වෙනස් කිරීම හෝ Skip කිරීම තහනම්ය.');
+            bindShield('drive-skipbtn-blocker', undefined);
+            bindShield('drive-settings-blocker', '⚠️ Playback Speed වෙනස් කිරීම තහනම්ය. Fullscreen සඳහා ඉහළ දකුණු කෙළවරේ Zoom බොත්තම භාවිතා කරන්න.');
 
             statusText.textContent = 'වීඩියෝව නරඹන්න (Forward Skip කිරීම තහනම් කර ඇත)...';
 
@@ -591,7 +558,7 @@
             return;
         }
 
-        // 2. DIRECT HTML5 VIDEO (Seekbar completely hidden + monotonic non-skippable playback)
+        // 2. DIRECT HTML5 VIDEO (Play/Pause, Volume, Zoom In/Out; No Seekbar)
         const src = data.video_url;
         if (!src) {
             statusText.textContent = 'වීඩියෝවක් අමුණා නැත.';
@@ -603,11 +570,15 @@
             <div class="relative w-full h-full">
                 <video id="player" tabindex="-1" class="w-full h-full rounded-2xl object-contain cursor-pointer" disablePictureInPicture controlsList="nodownload noplaybackrate noremoteplayback" playsInline src="${esc(src)}"></video>
                 <div class="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/85 via-black/50 to-transparent px-4 py-3 flex items-center justify-between gap-3 z-20">
-                    <div class="flex items-center gap-2">
+                    <div class="flex items-center gap-2.5">
                         <button type="button" id="html-play-btn" class="px-3 py-1 bg-white/20 hover:bg-white/30 text-white text-xs font-semibold rounded-lg backdrop-blur-sm transition">Play</button>
                         <button type="button" id="html-mute-btn" class="px-2.5 py-1 bg-white/15 hover:bg-white/25 text-white text-xs font-medium rounded-lg transition">Mute</button>
+                        <input type="range" id="html-vol-slider" min="0" max="1" step="0.05" value="1" aria-label="Volume" class="w-20 accent-blue-500 cursor-pointer">
                     </div>
-                    <span id="html-time-label" class="text-[11px] font-mono text-white/90 tabular-nums">0:00 / 0:00</span>
+                    <div class="flex items-center gap-3">
+                        <span id="html-time-label" class="text-[11px] font-mono text-white/90 tabular-nums">0:00 / 0:00</span>
+                        <button type="button" id="html-zoom-btn" class="px-2.5 py-1 bg-white/15 hover:bg-white/25 text-white text-xs font-medium rounded-lg transition" title="Zoom In / Out (Fullscreen)">Zoom In</button>
+                    </div>
                 </div>
             </div>
         `;
@@ -615,7 +586,9 @@
         const v = document.getElementById('player');
         const playBtn = document.getElementById('html-play-btn');
         const muteBtn = document.getElementById('html-mute-btn');
+        const volSlider = document.getElementById('html-vol-slider');
         const timeLabel = document.getElementById('html-time-label');
+        const htmlZoomBtn = document.getElementById('html-zoom-btn');
 
         const fmtTime = sec => {
             const s = Math.max(0, Math.floor(sec || 0));
@@ -638,9 +611,19 @@
 
         v.addEventListener('click', togglePlay);
         playBtn.addEventListener('click', togglePlay);
+        htmlZoomBtn.addEventListener('click', toggleSafeFullscreen);
+
         muteBtn.addEventListener('click', () => {
             v.muted = !v.muted;
             muteBtn.textContent = v.muted ? 'Unmute' : 'Mute';
+            volSlider.value = v.muted ? 0 : v.volume;
+        });
+
+        volSlider.addEventListener('input', () => {
+            const val = Number(volSlider.value);
+            v.volume = val;
+            v.muted = val === 0;
+            muteBtn.textContent = val === 0 ? 'Unmute' : 'Mute';
         });
 
         v.addEventListener('dblclick', e => {
