@@ -12,21 +12,33 @@
     <script src="lms-auth.js"></script>
     <script>LMS.guard(['qat', 'admin', 'super_admin']);</script>
     <style>
-        /* Transparent Shields to block seeking, double-click skip, pop-out, speed & fullscreen on Google Drive */
-        .drive-top-shield {
+        /* Top bar click blocker (leaves top-right pop-out to its own opaque cover) */
+        .drive-topbar-shield {
             position: absolute;
             top: 0;
             left: 0;
-            right: 0;
+            right: 64px;
             height: 52px;
             background: transparent;
             z-index: 25;
             cursor: not-allowed;
         }
+        /* Top-right pop-out icon opaque cover & blocker */
+        .drive-popout-shield {
+            position: absolute;
+            top: 0;
+            right: 0;
+            width: 64px;
+            height: 56px;
+            background: #000;
+            z-index: 26;
+            cursor: not-allowed;
+        }
+        /* Left & right double-click (-10s / +10s) edge blockers */
         .drive-left-shield {
             position: absolute;
             top: 52px;
-            bottom: 66px;
+            bottom: 90px;
             left: 0;
             width: 34%;
             background: transparent;
@@ -36,32 +48,39 @@
         .drive-right-shield {
             position: absolute;
             top: 52px;
-            bottom: 66px;
+            bottom: 90px;
             right: 0;
             width: 34%;
             background: transparent;
             z-index: 25;
             cursor: not-allowed;
         }
+        /* Opaque Shield to hide & block Google Drive seekbar completely */
         .drive-timeline-shield {
             position: absolute;
-            bottom: 36px;
+            bottom: 54px;
             left: 0;
             right: 0;
-            height: 30px;
-            background: transparent;
-            z-index: 25;
+            height: 36px;
+            background: #000;
+            z-index: 26;
             cursor: not-allowed;
         }
+        /* Opaque Shield to hide & block -10s/+10s, Speed (1x), CC & Settings (leaves bottom-left Play/Pause open) */
         .drive-controls-shield {
             position: absolute;
             bottom: 0;
-            left: 96px;
+            left: 108px;
             right: 0;
-            height: 38px;
-            background: transparent;
-            z-index: 25;
+            height: 55px;
+            background: #000;
+            z-index: 26;
             cursor: not-allowed;
+        }
+        @media (max-width: 639px) {
+            .drive-controls-shield {
+                left: 88px;
+            }
         }
     </style>
 </head>
@@ -102,16 +121,17 @@
 
     <!-- Step 2: Video Player with Strict Anti-Skip Shields & Keyboard Lock -->
     <div id="step-video" class="hidden space-y-4">
-        <div id="video-wrapper" tabindex="-1" oncontextmenu="return false" class="relative bg-black rounded-2xl overflow-hidden aspect-video shadow-2xl outline-none select-none">
+        <div id="video-wrapper" tabindex="-1" oncontextmenu="return false;" class="relative bg-black rounded-2xl overflow-hidden aspect-video shadow-2xl outline-none select-none">
             <!-- Box where iframe or video is rendered -->
             <div id="video-box" class="w-full h-full"></div>
 
-            <!-- Anti-Skip Click Shields (Google Drive) -->
-            <div id="drive-top-shield" class="drive-top-shield hidden" title="නව Tab එකකින් විවෘත කිරීම තහනම්ය"></div>
-            <div id="drive-left-shield" class="drive-left-shield hidden" title="Skip කිරීම තහනම්ය"></div>
-            <div id="drive-right-shield" class="drive-right-shield hidden" title="Forward Skip කිරීම තහනම්ය"></div>
+            <!-- Anti-Skip Click & Visual Shields (Hides seekbar, -10s/+10s, speed/settings & pop-out) -->
+            <div id="drive-topbar-blocker" class="drive-topbar-shield hidden" title="නව Tab එකකින් විවෘත කිරීම තහනම්ය"></div>
+            <div id="drive-popout-blocker" class="drive-popout-shield hidden" title="නව Tab එකකින් විවෘත කිරීම තහනම්ය"></div>
+            <div id="drive-left-blocker" class="drive-left-shield hidden" title="Skip කිරීම තහනම්ය"></div>
+            <div id="drive-right-blocker" class="drive-right-shield hidden" title="Forward Skip කිරීම තහනම්ය"></div>
             <div id="drive-timeline-blocker" class="drive-timeline-shield hidden" title="Forward Skip කිරීම තහනම්ය"></div>
-            <div id="drive-controls-shield" class="drive-controls-shield hidden" title="Settings / Fullscreen / Seek අවහිර කර ඇත"></div>
+            <div id="drive-controls-blocker" class="drive-controls-shield hidden" title="Settings / Speed / Skip අවහිර කර ඇත"></div>
 
             <!-- Checkpoint Overlay -->
             <div id="cp-overlay" class="hidden absolute inset-0 bg-white/95 backdrop-blur-sm z-40 overflow-y-auto p-6 flex flex-col justify-center"></div>
@@ -175,77 +195,87 @@
     let isQuizActive = false;
 
     /* =========================================================================
-       STRICT ANTI-SKIP KEYBOARD BLOCKER & GOOGLE DRIVE FOCUS RECLAMATION
+       GLOBAL ANTI-SKIP KEYBOARD & IFRAME FOCUS GUARD
        ========================================================================= */
     let lastSkipWarnAt = 0;
-    function warnSkipBlocked(msg) {
+    let focusPollId = null;
+
+    function warnNoSkip(msg = '⚠️ වීඩියෝව Skip කිරීම තහනම්! Keyboard arrow keys සහ Seekbar අවහිර කර ඇත.') {
         const now = Date.now();
         if (now - lastSkipWarnAt > 2000) {
             lastSkipWarnAt = now;
-            alert(msg || '⚠️ වීඩියෝව Skip කිරීම තහනම්! Keyboard arrow keys සහ Seekbar අවහිර කර ඇත.');
+            alert(msg);
         }
     }
 
-    (function initGlobalVideoKeyBlocker() {
-        const BLOCKED_KEYS = new Set([
-            'ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown',
-            'Home', 'End', 'PageUp', 'PageDown',
-            'j', 'J', 'k', 'K', 'l', 'L',
-            '0', '1', '2', '3', '4', '5', '6', '7', '8', '9',
-            '<', '>', ',', '.', 'f', 'F', 'm', 'M',
-            'MediaTrackNext', 'MediaTrackPrevious', 'MediaFastForward', 'MediaRewind'
-        ]);
-        const BLOCKED_CODES = new Set([33, 34, 35, 36, 37, 38, 39, 40]);
+    function isVideoStepActive() {
+        return steps[idx] === 'video' && !document.getElementById('step-video').classList.contains('hidden');
+    }
 
-        function isVideoStepActive() {
-            return Array.isArray(steps) && steps[idx] === 'video';
+    function reclaimFocusFromPlayer() {
+        if (!isVideoStepActive()) return;
+        const wrapper = document.getElementById('video-wrapper');
+        const active = document.activeElement;
+        if (active && (active.tagName === 'IFRAME' || active.tagName === 'VIDEO')) {
+            try {
+                window.focus();
+                wrapper?.focus({ preventScroll: true });
+            } catch (e) {}
+        }
+    }
+
+    const BLOCKED_SKIP_KEYS = new Set([
+        'ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown',
+        'Home', 'End', 'PageUp', 'PageDown',
+        'j', 'J', 'k', 'K', 'l', 'L',
+        '0', '1', '2', '3', '4', '5', '6', '7', '8', '9',
+        '<', '>', ',', '.', 'f', 'F', 'm', 'M',
+        'MediaTrackNext', 'MediaTrackPrevious', 'MediaFastForward', 'MediaRewind'
+    ]);
+    const BLOCKED_SKIP_KEYCODES = new Set([33, 34, 35, 36, 37, 38, 39, 40]);
+
+    function handleGlobalKeyLock(e) {
+        if (!isVideoStepActive()) return;
+
+        const cpOverlay = document.getElementById('cp-overlay');
+        const cpOpen = cpOverlay && !cpOverlay.classList.contains('hidden');
+        if (cpOpen && e.target && e.target.tagName === 'INPUT') return;
+
+        if (
+            BLOCKED_SKIP_KEYS.has(e.key) ||
+            BLOCKED_SKIP_KEYCODES.has(e.keyCode) ||
+            e.code === 'ArrowRight' ||
+            e.code === 'ArrowLeft' ||
+            e.code === 'ArrowUp' ||
+            e.code === 'ArrowDown'
+        ) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+            if (e.type === 'keydown') warnNoSkip();
+            return;
         }
 
-        function reclaimVideoFocus() {
-            if (!isVideoStepActive()) return;
-            const iframe = document.getElementById('drive-player-iframe');
-            const player = document.getElementById('player');
-            const wrapper = document.getElementById('video-wrapper');
-            if (wrapper && (document.activeElement === iframe || document.activeElement === player)) {
-                try {
-                    window.focus();
-                    wrapper.focus({ preventScroll: true });
-                } catch (_) {}
-            }
-        }
-
-        window.addEventListener('blur', () => {
-            if (isVideoStepActive()) setTimeout(reclaimVideoFocus, 120);
-        });
-        setInterval(reclaimVideoFocus, 80);
-
-        function blockSkipKeys(e) {
-            if (!isVideoStepActive()) return;
-            const cpOpen = !document.getElementById('cp-overlay')?.classList.contains('hidden');
-            if (cpOpen && e.target && e.target.tagName === 'INPUT') return;
-
-            if (BLOCKED_KEYS.has(e.key) || BLOCKED_CODES.has(e.keyCode)) {
-                e.preventDefault();
-                e.stopPropagation();
-                if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
-                if (e.type === 'keydown') warnSkipBlocked();
-                return false;
-            }
-
-            if ((e.key === ' ' || e.code === 'Space') && e.target?.tagName !== 'BUTTON') {
-                e.preventDefault();
-                e.stopPropagation();
-                if (e.type === 'keydown' && !cpOpen) {
-                    const v = document.getElementById('player');
-                    if (v) { if (v.paused) v.play(); else v.pause(); }
+        if ((e.key === ' ' || e.code === 'Space') && e.target?.tagName !== 'BUTTON') {
+            e.preventDefault();
+            e.stopPropagation();
+            const v = document.getElementById('player');
+            if (e.type === 'keydown' && !cpOpen && v) {
+                if (v.paused) {
+                    v.play();
+                } else {
+                    v.pause();
                 }
             }
         }
+    }
 
-        window.addEventListener('keydown', blockSkipKeys, true);
-        window.addEventListener('keyup', blockSkipKeys, true);
-        window.addEventListener('keypress', blockSkipKeys, true);
-    })();
+    window.addEventListener('keydown', handleGlobalKeyLock, true);
+    window.addEventListener('keyup', handleGlobalKeyLock, true);
+    window.addEventListener('keypress', handleGlobalKeyLock, true);
+    window.addEventListener('blur', () => {
+        if (isVideoStepActive()) setTimeout(reclaimFocusFromPlayer, 120);
+    });
 
     function shuffle(array) {
         const arr = [...array];
@@ -270,6 +300,7 @@
 
         // On video step: Next button is strictly locked until video completes!
         if (s === 'video') {
+            if (!focusPollId) focusPollId = setInterval(reclaimFocusFromPlayer, 80);
             if (!videoEnded) {
                 nextBtn.disabled = true;
                 nextBtn.classList.add('opacity-40', 'cursor-not-allowed', 'pointer-events-none');
@@ -278,6 +309,10 @@
                 nextBtn.classList.remove('opacity-40', 'cursor-not-allowed', 'pointer-events-none');
             }
         } else {
+            if (focusPollId) {
+                clearInterval(focusPollId);
+                focusPollId = null;
+            }
             nextBtn.disabled = false;
             nextBtn.classList.remove('opacity-40', 'cursor-not-allowed', 'pointer-events-none');
         }
@@ -405,13 +440,14 @@
        SMART VIDEO PLAYER WITH STRICT ANTI-SKIP SHIELDS & KEYBOARD LOCK
        ========================================================================= */
     function setupSmartVideo(data) {
-        const box = document.getElementById('video-box');
         const wrapper = document.getElementById('video-wrapper');
-        const topShield = document.getElementById('drive-top-shield');
-        const leftShield = document.getElementById('drive-left-shield');
-        const rightShield = document.getElementById('drive-right-shield');
+        const box = document.getElementById('video-box');
+        const topbarShield = document.getElementById('drive-topbar-blocker');
+        const popoutShield = document.getElementById('drive-popout-blocker');
+        const leftShield = document.getElementById('drive-left-blocker');
+        const rightShield = document.getElementById('drive-right-blocker');
         const timelineShield = document.getElementById('drive-timeline-blocker');
-        const controlsShield = document.getElementById('drive-controls-shield');
+        const controlsShield = document.getElementById('drive-controls-blocker');
         const statusText = document.getElementById('video-status-text');
 
         checkpoints = videoQs.filter(p => p.pause_time != null).sort((a, b) => a.pause_time - b.pause_time);
@@ -428,20 +464,37 @@
 
         const driveId = getDriveId(data.drive_file_id) || getDriveId(data.video_url);
 
-        // 1. GOOGLE DRIVE PLAYER WITH FULL ANTI-SKIP & KEYBOARD LOCK
+        // 1. GOOGLE DRIVE PLAYER WITH OPAQUE SEEKBAR COVER & FULL ANTI-SKIP SHIELDS
         if (driveId) {
-            box.innerHTML = `<iframe id="drive-player-iframe" tabindex="-1" src="https://drive.google.com/file/d/${driveId}/preview" class="w-full h-full rounded-2xl" allow="autoplay" frameborder="0"></iframe>`;
+            box.innerHTML = `
+                <iframe id="drive-player-iframe" tabindex="-1" src="https://drive.google.com/file/d/${driveId}/preview" class="w-full h-full rounded-2xl" allow="autoplay" frameborder="0"></iframe>
+            `;
 
-            [topShield, leftShield, rightShield, timelineShield, controlsShield].forEach(el => {
-                if (!el) return;
+            [topbarShield, popoutShield, leftShield, rightShield, timelineShield, controlsShield].forEach(el => {
                 el.classList.remove('hidden');
-                el.onmousedown = e => { e.preventDefault(); wrapper?.focus({ preventScroll: true }); warnSkipBlocked(); };
-                el.onclick = () => { wrapper?.focus({ preventScroll: true }); warnSkipBlocked(); };
-                el.ondblclick = e => { e.preventDefault(); warnSkipBlocked(); };
-                el.oncontextmenu = e => e.preventDefault();
             });
 
-            statusText.textContent = 'වීඩියෝව නරඹන්න (Skip කිරීම සහ Arrow keys තහනම් කර ඇත)...';
+            const blockWithMsg = (msg) => (e) => {
+                if (e && e.type === 'mousedown') e.preventDefault();
+                if (e && e.type === 'dblclick') e.preventDefault();
+                wrapper?.focus({ preventScroll: true });
+                warnNoSkip(msg);
+            };
+
+            topbarShield.onclick = blockWithMsg('⚠️ නව Tab එකකින් විවෘත කිරීම තහනම්ය.');
+            topbarShield.ondblclick = (e) => e.preventDefault();
+            popoutShield.onclick = blockWithMsg('⚠️ නව Tab එකකින් විවෘත කිරීම තහනම්ය.');
+            popoutShield.onmousedown = blockWithMsg('⚠️ නව Tab එකකින් විවෘත කිරීම තහනම්ය.');
+            leftShield.onclick = blockWithMsg();
+            leftShield.ondblclick = blockWithMsg();
+            rightShield.onclick = blockWithMsg();
+            rightShield.ondblclick = blockWithMsg();
+            timelineShield.onclick = blockWithMsg();
+            timelineShield.onmousedown = blockWithMsg();
+            controlsShield.onclick = blockWithMsg('⚠️ Playback Speed වෙනස් කිරීම හෝ Skip කිරීම තහනම්ය.');
+            controlsShield.onmousedown = blockWithMsg('⚠️ Playback Speed වෙනස් කිරීම හෝ Skip කිරීම තහනම්ය.');
+
+            statusText.textContent = 'වීඩියෝව නරඹන්න (Forward Skip කිරීම තහනම් කර ඇත)...';
 
             let totalEstimatedSeconds = 120;
             if (checkpoints.length > 0) {
@@ -450,11 +503,11 @@
 
             let watchedSec = 0;
             const watchInterval = setInterval(() => {
-                if (document.hidden) return;
-                const cpOpen = !document.getElementById('cp-overlay')?.classList.contains('hidden');
-                if (cpOpen) return;
+                const anyCpActive = checkpoints.some(c => c.active);
+                if (anyCpActive || document.hidden) return;
 
                 watchedSec++;
+
                 checkpoints.forEach((cp, ci) => {
                     if (!cp.passed && watchedSec >= cp.pause_time && !cp.active) {
                         triggerCheckpoint(null, cp, ci);
@@ -469,7 +522,7 @@
             return;
         }
 
-        // 2. DIRECT HTML5 VIDEO (NO NATIVE SEEKBAR, STRICT MONOTONIC LOCK)
+        // 2. DIRECT HTML5 VIDEO (Seekbar completely hidden + monotonic non-skippable playback)
         const src = data.video_url;
         if (!src) {
             statusText.textContent = 'වීඩියෝවක් අමුණා නැත.';
@@ -478,64 +531,93 @@
         }
 
         box.innerHTML = `
-            <div class="relative w-full h-full" oncontextmenu="return false">
-                <video id="player" tabindex="-1" class="w-full h-full rounded-2xl object-contain cursor-pointer" disablePictureInPicture controlsList="nodownload noplaybackrate noremoteplayback" playsinline src="${esc(src)}"></video>
-                <div class="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/85 via-black/50 to-transparent px-4 py-3 flex items-center gap-3 z-20">
-                    <button type="button" id="html-play-btn" class="px-3 py-1 bg-white/20 hover:bg-white/30 text-white text-xs font-semibold rounded-lg">Play</button>
-                    <button type="button" id="html-mute-btn" class="px-2.5 py-1 bg-white/15 hover:bg-white/25 text-white text-xs font-medium rounded-lg">Mute</button>
-                    <div id="html-progress-wrap" class="flex-1 h-2 bg-white/25 rounded-full overflow-hidden cursor-not-allowed" title="Timeline Skip කිරීම තහනම්ය">
-                        <div id="html-progress-fill" class="h-full bg-blue-500 pointer-events-none" style="width:0%"></div>
+            <div class="relative w-full h-full">
+                <video id="player" tabindex="-1" class="w-full h-full rounded-2xl object-contain cursor-pointer" disablePictureInPicture controlsList="nodownload noplaybackrate noremoteplayback" playsInline src="${esc(src)}"></video>
+                <div class="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/85 via-black/50 to-transparent px-4 py-3 flex items-center justify-between gap-3 z-20">
+                    <div class="flex items-center gap-2">
+                        <button type="button" id="html-play-btn" class="px-3 py-1 bg-white/20 hover:bg-white/30 text-white text-xs font-semibold rounded-lg backdrop-blur-sm transition">Play</button>
+                        <button type="button" id="html-mute-btn" class="px-2.5 py-1 bg-white/15 hover:bg-white/25 text-white text-xs font-medium rounded-lg transition">Mute</button>
                     </div>
-                    <span id="html-time-label" class="text-[11px] font-mono text-white/90">0:00 / 0:00</span>
+                    <span id="html-time-label" class="text-[11px] font-mono text-white/90 tabular-nums">0:00 / 0:00</span>
                 </div>
-            </div>`;
+            </div>
+        `;
 
         const v = document.getElementById('player');
         const playBtn = document.getElementById('html-play-btn');
         const muteBtn = document.getElementById('html-mute-btn');
-        const fill = document.getElementById('html-progress-fill');
-        const timeLbl = document.getElementById('html-time-label');
-        document.getElementById('html-progress-wrap').onclick = () => warnSkipBlocked();
+        const timeLabel = document.getElementById('html-time-label');
+
+        const fmtTime = sec => {
+            const s = Math.max(0, Math.floor(sec || 0));
+            return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+        };
 
         let maxWatched = 0;
-        let lastWallMs = Date.now();
-        const fmtTime = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+        let lastWallClock = Date.now();
 
         const togglePlay = () => {
-            if (!document.getElementById('cp-overlay')?.classList.contains('hidden')) return;
-            if (v.paused) { lastWallMs = Date.now(); v.play(); } else { v.pause(); }
+            const cpOpen = !document.getElementById('cp-overlay').classList.contains('hidden');
+            if (cpOpen) return;
+            if (v.paused) {
+                lastWallClock = Date.now();
+                v.play();
+            } else {
+                v.pause();
+            }
         };
-        v.onclick = togglePlay;
-        v.ondblclick = e => { e.preventDefault(); warnSkipBlocked(); };
-        playBtn.onclick = togglePlay;
-        muteBtn.onclick = () => { v.muted = !v.muted; muteBtn.textContent = v.muted ? 'Unmute' : 'Mute'; };
 
-        v.addEventListener('play', () => { lastWallMs = Date.now(); playBtn.textContent = 'Pause'; });
-        v.addEventListener('pause', () => { playBtn.textContent = 'Play'; });
+        v.addEventListener('click', togglePlay);
+        playBtn.addEventListener('click', togglePlay);
+        muteBtn.addEventListener('click', () => {
+            v.muted = !v.muted;
+            muteBtn.textContent = v.muted ? 'Unmute' : 'Mute';
+        });
+
+        v.addEventListener('dblclick', e => {
+            e.preventDefault();
+            warnNoSkip();
+        });
+
+        v.addEventListener('play', () => {
+            lastWallClock = Date.now();
+            playBtn.textContent = 'Pause';
+        });
+
+        v.addEventListener('pause', () => {
+            playBtn.textContent = 'Play';
+        });
+
+        v.addEventListener('loadedmetadata', () => {
+            timeLabel.textContent = `0:00 / ${fmtTime(v.duration)}`;
+        });
+
         v.addEventListener('ratechange', () => {
             if (v.playbackRate !== 1 || v.defaultPlaybackRate !== 1) {
-                v.playbackRate = 1; v.defaultPlaybackRate = 1;
-                warnSkipBlocked('⚠️ Playback Speed වෙනස් කිරීම තහනම්ය.');
+                v.playbackRate = 1;
+                v.defaultPlaybackRate = 1;
+                warnNoSkip('⚠️ Playback Speed වෙනස් කිරීම තහනම්ය.');
             }
         });
 
         v.addEventListener('timeupdate', () => {
             if (v.playbackRate !== 1) v.playbackRate = 1;
-            const now = Date.now();
-            const elapsed = Math.max(0, (now - lastWallMs) / 1000);
-            lastWallMs = now;
 
-            const maxJump = Math.max(0.6, elapsed * 1.25 + 0.4);
-            if (v.currentTime > maxWatched + maxJump || v.currentTime > maxWatched + 1.5) {
+            const now = Date.now();
+            const elapsedReal = Math.max(0, (now - lastWallClock) / 1000);
+            lastWallClock = now;
+
+            const maxAllowedAdvance = Math.max(0.6, elapsedReal * 1.25 + 0.4);
+            if (v.currentTime > maxWatched + maxAllowedAdvance || v.currentTime > maxWatched + 1.5) {
                 v.currentTime = maxWatched;
-                warnSkipBlocked();
+                warnNoSkip();
                 return;
             }
-            if (v.currentTime > maxWatched && !v.paused && !v.seeking) maxWatched = v.currentTime;
 
-            const dur = v.duration || 0;
-            if (dur > 0) fill.style.width = `${Math.min(100, (v.currentTime / dur) * 100)}%`;
-            timeLbl.textContent = `${fmtTime(v.currentTime)} / ${fmtTime(dur)}`;
+            if (v.currentTime > maxWatched && !v.paused && !v.seeking) {
+                maxWatched = v.currentTime;
+            }
+            timeLabel.textContent = `${fmtTime(v.currentTime)} / ${fmtTime(v.duration)}`;
 
             checkpoints.forEach((cp, ci) => {
                 if (!cp.passed && cp.pause_time != null && v.currentTime >= cp.pause_time && !cp.active) {
@@ -548,20 +630,26 @@
         v.addEventListener('seeking', () => {
             if (Math.abs(v.currentTime - maxWatched) > 0.5) {
                 v.currentTime = maxWatched;
-                warnSkipBlocked();
+                warnNoSkip();
             }
         });
+
         v.addEventListener('seeked', () => {
-            if (Math.abs(v.currentTime - maxWatched) > 0.5) v.currentTime = maxWatched;
-        });
-        v.addEventListener('ended', () => {
-            if ((v.duration || 0) > 2 && maxWatched < v.duration - 2) {
+            if (Math.abs(v.currentTime - maxWatched) > 0.5) {
                 v.currentTime = maxWatched;
-                lastWallMs = Date.now();
+            }
+        });
+
+        v.addEventListener('ended', () => {
+            const dur = v.duration || 0;
+            if (dur > 2 && maxWatched < dur - 2) {
+                v.currentTime = maxWatched;
+                lastWallClock = Date.now();
                 v.play();
-                warnSkipBlocked();
+                warnNoSkip();
                 return;
             }
+            playBtn.textContent = 'Play';
             onVideoFinished();
         });
     }
@@ -587,7 +675,7 @@
         cp.active = true;
         const ov = document.getElementById('cp-overlay');
         const qList = cp.questions || [];
-        if (!qList.length) { cp.passed = true; cp.active = false; if (v) v.play(); return; }
+        if (!qList.length) { cp.passed = true; cp.active = false; return; }
 
         const qIndex = (cpQuestionIndices[ci] || 0) % qList.length;
         const currentQ = qList[qIndex];
@@ -623,13 +711,19 @@
                 fb.className = 'text-xs font-bold text-emerald-600';
                 cp.passed = true;
                 cp.active = false;
-                setTimeout(() => { ov.classList.add('hidden'); if (v) v.play(); }, 1200);
+                setTimeout(() => {
+                    ov.classList.add('hidden');
+                    if (v) v.play();
+                }, 1200);
             } else {
                 cpQuestionIndices[ci] = (cpQuestionIndices[ci] + 1) % qList.length;
                 cp.active = false;
                 fb.textContent = '✗ වැරදියි! නැවත මුල සිට අවධානයෙන් නරඹන්න.';
                 fb.className = 'text-xs font-bold text-rose-600';
-                setTimeout(() => { ov.classList.add('hidden'); if (v) v.play(); }, 1800);
+                setTimeout(() => {
+                    ov.classList.add('hidden');
+                    if (v) v.play();
+                }, 1800);
             }
         };
     }
