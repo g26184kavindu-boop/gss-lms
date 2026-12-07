@@ -159,7 +159,7 @@
         </div>
         
         <div class="p-3 bg-blue-50 border border-blue-100 rounded-xl flex items-center justify-between text-xs text-blue-800 font-medium">
-            <span>වීඩියෝව සම්පූර්ණයෙන්ම නරඹා අවසන් වූ පසු "Next" බොත්තම සක්‍රිය වේ. Forward Skip කිරීම තහනම්ය.</span>
+            <span>වීඩියෝව සම්පූර්ණයෙන්ම නරඹා අවසන් වූ පසු "Next" බොත්තම සක්‍රිය වේ.</span>
             <span id="video-status-text" class="font-bold"></span>
         </div>
     </div>
@@ -222,7 +222,7 @@
     let toastTimerId = null;
     let focusPollId = null;
 
-    function warnNoSkip(msg = '⚠️ වීඩියෝව Skip කිරීම තහනම්! Keyboard arrow keys සහ Seekbar අවහිර කර ඇත.') {
+    function warnNoSkip(msg = '') {
         const now = Date.now();
         if (now - lastSkipWarnAt < 1200) return;
         lastSkipWarnAt = now;
