@@ -4,15 +4,22 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Trainer Dashboard - GSS LMS</title>
+  <!-- 1. CDN Libraries loaded first (Web Standard) -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- 2. Core App Logic -->
   <script src="lms-core.js"></script>
   <script>LMS.guard(['admin']);</script>
-  <style>.custom-scroll::-webkit-scrollbar{width:5px}.custom-scroll::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:10px}</style>
+  <style>
+    .custom-scroll::-webkit-scrollbar{width:5px}
+    .custom-scroll::-webkit-scrollbar-track{background:transparent}
+    .custom-scroll::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:10px}
+  </style>
 </head>
 <body class="bg-gray-50 font-sans flex h-screen overflow-hidden">
 
+<!-- Dynamic Sidebar -->
 <aside class="fixed left-0 top-0 h-screen bg-white shadow-xl z-50 w-20 hover:w-64 transition-all duration-300 flex flex-col justify-between py-6 px-4 group border-r border-gray-100 flex-shrink-0">
   <div class="space-y-8 flex flex-col h-full overflow-hidden">
     <div class="flex items-center space-x-3 overflow-hidden flex-shrink-0">
@@ -64,12 +71,12 @@
     </div>
   </section>
 
-  <!-- QAT Performance & Scores Section (With Allow Retake Action for Trainers) -->
+  <!-- QAT Performance & Scores Section (With Review Answers & Retake Actions) -->
   <section class="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-4">
     <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-3">
       <div>
-        <h2 class="text-xl font-bold text-stone-900">My QATs Performance &amp; Retake Management</h2>
-        <p class="text-stone-500 text-sm">ඔබගේ Courses සම්පූර්ණ කළ QAT ලාගේ ලකුණු සහ Retake අවසර ලබාදීම.</p>
+        <h2 class="text-xl font-bold text-stone-900">My QATs Performance &amp; Quiz Review</h2>
+        <p class="text-stone-500 text-sm">QAT ලා ලබාගත් ලකුණු, වැරදුණු හා නිවැරදි පිළිතුරු පරීක්ෂා කිරීම.</p>
       </div>
       <div class="flex items-center gap-2">
         <button onclick="resetFilters()" class="px-3 py-1.5 bg-stone-100 hover:bg-stone-200 text-stone-600 text-xs font-semibold rounded-xl transition">Reset</button>
@@ -103,15 +110,45 @@
           <th scope="col" class="p-3">Result</th>
           <th scope="col" class="p-3">Attempts</th>
           <th scope="col" class="p-3">Completed On</th>
+          <th scope="col" class="p-3 text-center">Quiz Answers</th>
           <th scope="col" class="p-3 text-center">Retake Action</th>
         </tr>
         </thead>
         <tbody id="perf-tbody" class="divide-y divide-stone-100">
-        <tr><td colspan="8" class="py-4 text-center text-stone-400 text-sm">Loading performance data...</td></tr>
+        <tr><td colspan="9" class="py-4 text-center text-stone-400 text-sm">Loading performance data...</td></tr>
         </tbody>
       </table>
     </div>
   </section>
+</div>
+
+<!-- =========================================================================
+     QAT SUBMISSION & ANSWER REVIEW MODAL (GREEN = CORRECT, RED = WRONG)
+     ========================================================================= -->
+<div id="review-modal" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-[70]">
+  <div class="bg-white rounded-2xl max-w-2xl w-full p-6 sm:p-8 shadow-2xl max-h-[85vh] overflow-y-auto custom-scroll space-y-6 relative">
+    <div class="border-b pb-4 flex justify-between items-start">
+      <div>
+        <span class="text-xs font-bold uppercase tracking-wider text-blue-600 bg-blue-50 px-2.5 py-1 rounded-full">Quiz Submission Review</span>
+        <h3 id="modal-review-qat-name" class="text-xl font-bold text-stone-900 mt-2">QAT Name</h3>
+        <p id="modal-review-course-name" class="text-xs text-stone-500 mt-0.5">Course Name</p>
+      </div>
+      <div id="modal-review-score-badge" class="text-right">
+        <!-- Score & Result Badge -->
+      </div>
+    </div>
+
+    <!-- Questions & Answers List Container -->
+    <div id="modal-review-questions-list" class="space-y-4">
+      <!-- Dynamic questions rendered here -->
+    </div>
+
+    <div class="border-t pt-4 flex justify-end">
+      <button type="button" onclick="closeReviewModal()" class="px-5 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-semibold rounded-xl transition">Close</button>
+    </div>
+
+    <button onclick="closeReviewModal()" class="absolute top-4 right-4 text-gray-400 hover:text-gray-600 text-xl font-bold">&times;</button>
+  </div>
 </div>
 
 <script>
@@ -239,7 +276,7 @@
     renderPerf();
   }
 
-  /* Render Performance Table with Retake Action */
+  /* Render Performance Table with "View Answers" & "Retake Action" */
   function renderPerf() {
     const fqEl = document.getElementById('f-qat');
     const fcEl = document.getElementById('f-course');
@@ -255,9 +292,7 @@
       const n = attempts.filter(a => String(a.gid) === String(r.gid) && String(a.course_id) === String(r.course_id)).length;
       const res = r.passed === true
         ? badge('Passed', 'bg-emerald-50 text-emerald-600')
-        : r.passed === false
-          ? badge('Failed', 'bg-rose-50 text-rose-600')
-          : '-';
+        : badge('Failed', 'bg-rose-50 text-rose-600');
 
       const isRetakeActive = r.retake_allowed === true;
       const retakeBtn = isRetakeActive
@@ -278,17 +313,117 @@
         <td class="p-3">${res}</td>
         <td class="p-3 text-xs text-stone-600">${n || '1'}</td>
         <td class="p-3 text-xs text-stone-500">${esc(r.complete_date || '-')}</td>
+        <td class="p-3 text-center">
+          <button onclick="openReviewModal('${esc(r.id)}')" class="px-2.5 py-1 text-xs font-semibold text-blue-600 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition flex items-center justify-center gap-1 mx-auto">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+            <span>View Answers</span>
+          </button>
+        </td>
         <td class="p-3 text-center">${retakeBtn}</td>
       `);
-    }).join('') : empty(8, 'ඔබගේ පාඨමාලා සඳහා මෙතෙක් QAT ප්‍රතිඵල වාර්තා වී නොමැත.');
+    }).join('') : empty(9, 'ඔබගේ පාඨමාලා සඳහා මෙතෙක් QAT ප්‍රතිඵල වාර්තා වී නොමැත.');
   }
 
-  /* Trainer Grants Retake Access & Logs to Audit Trail for General Admin */
+  /* =========================================================================
+     VIEW ANSWERS MODAL (GREEN = CORRECT, RED = STUDENT'S WRONG SELECTION)
+     ========================================================================= */
+  function openReviewModal(recordId) {
+    const record = done.find(d => String(d.id) === String(recordId));
+    if (!record) return alert('Record not found.');
+
+    const modal = document.getElementById('review-modal');
+    document.getElementById('modal-review-qat-name').textContent = `${record.qat_name || 'QAT'} (${record.gid})`;
+    document.getElementById('modal-review-course-name').textContent = `[${record.course_id}] ${record.course_name} • Completed: ${record.complete_date || '-'}`;
+
+    const scorePct = pctOf(record);
+    const resultBadge = record.passed
+      ? `<span class="px-3 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full font-bold text-xs">Passed ✓ (${scorePct}%)</span>`
+      : `<span class="px-3 py-1 bg-rose-50 text-rose-700 border border-rose-200 rounded-full font-bold text-xs">Failed ✗ (${scorePct}%)</span>`;
+
+    document.getElementById('modal-review-score-badge').innerHTML = `
+      <div class="text-sm font-bold text-stone-800">${record.score || 0} / ${record.total_marks || 0} Marks</div>
+      <div class="mt-1">${resultBadge}</div>
+    `;
+
+    const listContainer = document.getElementById('modal-review-questions-list');
+    const breakdown = record.quiz_breakdown;
+
+    if (!breakdown || !Array.isArray(breakdown) || !breakdown.length) {
+      listContainer.innerHTML = `
+        <div class="p-6 bg-stone-50 rounded-xl text-center text-stone-500 text-xs">
+          මෙම විභාගය සඳහා සවිස්තරාත්මක පිළිතුරු වාර්තාවක් (Detailed Breakdown) පද්ධතියේ නැත (කලින් කළ පැරණි උත්සාහයකි).
+        </div>
+      `;
+    } else {
+      listContainer.innerHTML = breakdown.map((item, idx) => {
+        const isRight = item.is_correct === true;
+        const studentAns = item.student_answer;
+        const correctAns = item.correct_answer;
+        const options = item.options || {};
+
+        return `
+          <div class="p-4 rounded-xl border ${isRight ? 'border-emerald-200 bg-emerald-50/20' : 'border-rose-200 bg-rose-50/20'} space-y-3">
+            <div class="flex justify-between items-start gap-2">
+              <p class="text-xs font-bold text-stone-900 leading-snug">
+                <span class="text-stone-500">Q${idx + 1}.</span> ${esc(item.question)}
+              </p>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded ${isRight ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">
+                ${isRight ? `+${item.marks || 1} mark` : '0 mark'}
+              </span>
+            </div>
+
+            ${item.image_url ? `
+              <div class="max-h-40 overflow-hidden rounded-lg border border-stone-200 bg-white inline-block">
+                <img src="${esc(item.image_url)}" alt="Question Image" class="max-h-36 object-contain p-1">
+              </div>
+            ` : ''}
+
+            <!-- Options Breakdown -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs pt-1">
+              ${['A', 'B', 'C', 'D'].map(k => {
+                const optText = options[k] || '';
+                const isSelected = (studentAns === k);
+                const isTheCorrectOne = (correctAns === k);
+
+                let optStyle = 'border-stone-200 bg-white text-stone-600';
+                let tag = '';
+
+                if (isTheCorrectOne) {
+                  // CORRECT ANSWER IS GREEN
+                  optStyle = 'border-emerald-500 bg-emerald-50 text-emerald-800 font-bold';
+                  tag = '✓ Correct Answer';
+                }
+                if (isSelected && !isTheCorrectOne) {
+                  // STUDENT'S WRONG ANSWER IS RED
+                  optStyle = 'border-rose-500 bg-rose-50 text-rose-800 font-bold';
+                  tag = '✗ Student Answered';
+                }
+
+                return `
+                  <div class="p-2.5 rounded-lg border ${optStyle} flex justify-between items-center">
+                    <span><b>${k})</b> ${esc(optText)}</span>
+                    ${tag ? `<span class="text-[10px] px-1.5 py-0.5 rounded ${isTheCorrectOne ? 'bg-emerald-200 text-emerald-900' : 'bg-rose-200 text-rose-900'} font-bold">${tag}</span>` : ''}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    modal.classList.remove('hidden');
+  }
+
+  function closeReviewModal() {
+    document.getElementById('review-modal').classList.add('hidden');
+  }
+
+  /* Trainer Grants Retake Access */
   async function grantRetakeByTrainer(recordId, qatGid, qatName, courseId, courseName) {
     if (!confirm(`QAT (${qatName} - ${qatGid}) හට මෙම Course (${courseId}) එක නැවත (Retake) කිරීමට අවසර ලබාදීමට ඔබට සහතිකද?\n\nමෙම ක්‍රියාව General Admin ගේ Audit වාර්තාවට සටහන් වේ.`)) return;
 
     try {
-      // 1. Enable retake in DB
       const { error: updErr } = await db
         .from('qat_completed_courses')
         .update({ retake_allowed: true, passed: false })
@@ -296,7 +431,6 @@
 
       if (updErr) throw updErr;
 
-      // 2. Insert into retake_audit_logs with Trainer Identity
       await db.from('retake_audit_logs').insert([{
         super_admin_gid: myGid,
         super_admin_name: `${S.name || 'Trainer'} (Trainer)`,
