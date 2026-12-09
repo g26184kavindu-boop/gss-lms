@@ -23,7 +23,7 @@
 
     <div id="link-info-banner" class="hidden mb-5 p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-900 space-y-0.5"></div>
     <div id="direct-info-banner" class="mb-5 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
-        ගිණුම සෑදූ පසු Trainer විසින් තහවුරු (Confirm) කරන තෙක් ඔබගේ ගිණුම <strong>Pending</strong> තත්ත්වයේ පවතී.
+        ගිණුම සෑදූ පසු ඔබ තෝරන Trainer විසින් තහවුරු (Confirm) කරන තෙක් ඔබගේ ගිණුම <strong>Pending</strong> තත්ත්වයේ පවතී.
     </div>
 
     <form id="qat-register-form" class="space-y-4">
@@ -52,11 +52,19 @@
             <input type="tel" id="qat-tel" placeholder="07XXXXXXXX" required class="w-full px-4 py-2.5 text-sm border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
         </div>
 
+        <!-- Required Trainer Selection for Direct Registration -->
         <div id="trainer-select-wrap" class="hidden">
-            <label for="qat-trainer" class="block text-xs font-semibold uppercase tracking-wider text-stone-700 mb-1">Select Trainer (පුහුණුකරු තෝරන්න)</label>
-            <select id="qat-trainer" class="w-full px-4 py-2.5 text-sm border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white">
-                <option value="">Any Trainer / General Request (ඕනෑම පුහුණුකරුවෙකුට)</option>
+            <label for="qat-trainer" class="block text-xs font-semibold uppercase tracking-wider text-stone-700 mb-1">
+                Select Trainer to Approve Account (ගිණුම තහවුරු කළ යුතු පුහුණුකරු) <span class="text-rose-500">*</span>
+            </label>
+            <div id="trainer-loading" class="w-full px-4 py-2.5 text-sm border border-gray-200 rounded-xl bg-gray-50 text-stone-500">
+                Loading Trainers...
+            </div>
+            <select id="qat-trainer" class="hidden w-full px-4 py-2.5 text-sm border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white">
+                <option value="" disabled selected>-- Select Your Trainer (පුහුණුකරු තෝරන්න) --</option>
             </select>
+            <input type="text" id="qat-trainer-manual" placeholder="Enter Approving Trainer G ID (e.g. G8404)" class="hidden w-full px-4 py-2.5 text-sm border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <p class="text-[11px] text-stone-500 mt-1">ඔබ තෝරන ලද පුහුණුකරු විසින් තහවුරු කළ පසු ඔබගේ ගිණුම සක්‍රීය වේ.</p>
         </div>
 
         <div>
@@ -138,7 +146,6 @@
     let pollTimer = null;
     let activePendingGid = null;
 
-    // UI Adjustments for Staff vs Self-Registration
     if (isStaffCreator) {
         document.getElementById('reg-subtitle').innerText = 'Create a QAT account directly (Active immediately)';
         document.getElementById('direct-info-banner').classList.add('hidden');
@@ -146,32 +153,45 @@
         const backLink = document.getElementById('back-link');
         backLink.innerText = 'Back to Dashboard';
         backLink.href = LMS.HOME[currentSession.role] || 'admin-dashboard.html';
-    } else if (refCourse) {
+    } else if (refAdmin) {
         document.getElementById('direct-info-banner').classList.add('hidden');
         const linkBanner = document.getElementById('link-info-banner');
         linkBanner.classList.remove('hidden');
         linkBanner.innerHTML = `
-            <p class="font-semibold">Course Link Registration • Course ID: ${esc(refCourse)}</p>
-            <p class="text-blue-700">${refAdmin ? `Trainer (${esc(refAdmin)}) වෙත ඔබගේ තහවුරු කිරීමේ ඉල්ලීම යොමු කෙරේ.` : 'ගිණුම සෑදූ පසු Trainer විසින් තහවුරු කළ විට පාඨමාලාව ආරම්භ කළ හැක.'}</p>
+            <p class="font-semibold">Course Link Registration${refCourse ? ` • Course ID: ${esc(refCourse)}` : ''}</p>
+            <p class="text-blue-700">Trainer (${esc(refAdmin)}) වෙත ඔබගේ තහවුරු කිරීමේ ඉල්ලීම ස්වයංක්‍රීයව යොමු කෙරේ.</p>
         `;
+    } else {
+        document.getElementById('trainer-select-wrap').classList.remove('hidden');
     }
 
     async function loadTrainers() {
         if (isStaffCreator || refAdmin) return;
+        const loadingEl = document.getElementById('trainer-loading');
+        const selEl = document.getElementById('qat-trainer');
+        const manualEl = document.getElementById('qat-trainer-manual');
+
         try {
             const { data } = await supabaseClient
                 .from('admins')
                 .select('admin_g_id, admin_name, department, status')
                 .order('admin_name', { ascending: true });
             trainersList = (data || []).filter(a => !a.status || String(a.status).toLowerCase() === 'active');
-            if (trainersList.length > 0) {
-                const wrap = document.getElementById('trainer-select-wrap');
-                const sel = document.getElementById('qat-trainer');
-                wrap.classList.remove('hidden');
-                sel.innerHTML = `<option value="">Any Trainer / General Request (ඕනෑම පුහුණුකරුවෙකුට)</option>` +
-                    trainersList.map(tr => `<option value="${esc(tr.admin_g_id)}">${esc(tr.admin_name)} (${esc(tr.admin_g_id)}) — ${esc(tr.department || 'Training')} Dept</option>`).join('');
-            }
-        } catch (_) {}
+        } catch (_) {
+            trainersList = [];
+        }
+
+        if (loadingEl) loadingEl.classList.add('hidden');
+
+        if (trainersList.length > 0 && selEl) {
+            selEl.classList.remove('hidden');
+            selEl.required = true;
+            selEl.innerHTML = `<option value="" disabled selected>-- Select Your Trainer (පුහුණුකරු තෝරන්න) --</option>` +
+                trainersList.map(tr => `<option value="${esc(tr.admin_g_id)}">${esc(tr.admin_name)} (${esc(tr.admin_g_id)}) — ${esc(tr.department || 'Training')} Dept</option>`).join('');
+        } else if (manualEl) {
+            manualEl.classList.remove('hidden');
+            manualEl.required = true;
+        }
     }
 
     function showPendingScreen(qatObj) {
@@ -269,10 +289,39 @@
         if (password !== confirmPassword) return alert("Passwords do not match!");
         if (password.length < 8) return alert("Password must be at least 8 characters long.");
 
+        const needsTrainerSelection = !isStaffCreator && !refAdmin;
+        const chosenGid = document.getElementById('qat-trainer')?.value || '';
+        const typedTrainer = (document.getElementById('qat-trainer-manual')?.value || '').trim();
+
+        if (needsTrainerSelection) {
+            if (trainersList.length > 0 && !chosenGid) {
+                return alert("කරුණාකර ඔබගේ ගිණුම තහවුරු කළ යුතු පුහුණුකරු (Trainer) තෝරන්න!");
+            }
+            if (trainersList.length === 0 && !typedTrainer) {
+                return alert("කරුණාකර ඔබගේ පුහුණුකරුගේ (Trainer) G ID එක ඇතුළත් කරන්න!");
+            }
+        }
+
         btn.disabled = true;
         btn.innerText = "Checking Uniqueness...";
 
         try {
+            let validatedManualTrainer = null;
+            if (needsTrainerSelection && trainersList.length === 0 && typedTrainer) {
+                const { data: trMatch } = await supabaseClient
+                    .from('admins')
+                    .select('admin_g_id, department, status')
+                    .ilike('admin_g_id', typedTrainer)
+                    .limit(1);
+                const foundTr = trMatch?.[0];
+                if (!foundTr || (foundTr.status && String(foundTr.status).toLowerCase() !== 'active')) {
+                    btn.disabled = false;
+                    btn.innerText = "Request Account & Wait for Confirmation";
+                    return alert(`Trainer G ID (${typedTrainer}) හමු නොවීය. කරුණාකර නිවැරදි Trainer ID එකක් ලබා දෙන්න.`);
+                }
+                validatedManualTrainer = foundTr;
+            }
+
             const [admCheck, qatCheck, saCheck] = await Promise.all([
                 supabaseClient.from('admins').select('id').or(`admin_g_id.ilike.${qv(gid)},user_name.ilike.${qv(username)},email.ilike.${qv(email)}`),
                 supabaseClient.from('qats').select('id').or(`qat_g_id.ilike.${qv(gid)},user_name.ilike.${qv(username)},email.ilike.${qv(email)}`),
@@ -287,11 +336,9 @@
 
             btn.innerText = "Registering...";
 
-            const chosenGid = document.getElementById('qat-trainer')?.value || '';
             const chosenTrainer = trainersList.find(t => t.admin_g_id === chosenGid);
-
-            const effectiveAdmin = refAdmin || chosenTrainer?.admin_g_id || (currentSession?.role === 'admin' ? currentSession.gid : null);
-            const effectiveDept = refDept || chosenTrainer?.department || (currentSession?.role === 'admin' ? currentSession.user?.department : null);
+            const effectiveAdmin = refAdmin || chosenTrainer?.admin_g_id || validatedManualTrainer?.admin_g_id || (currentSession?.role === 'admin' ? currentSession.gid : null);
+            const effectiveDept = refDept || chosenTrainer?.department || validatedManualTrainer?.department || (currentSession?.role === 'admin' ? currentSession.user?.department : null);
 
             const newQat = {
                 user_name: username,
