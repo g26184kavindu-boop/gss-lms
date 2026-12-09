@@ -106,13 +106,37 @@
     <h1 id="title" class="text-2xl font-bold text-stone-900">Loading Course...</h1>
     <p id="sub" class="text-stone-600 text-sm mt-1 mb-6"></p>
 
-    <!-- Retake Block Notice -->
+    <!-- Retake Block Notice (with Free Review Option for Passed Courses) -->
     <div id="retake-blocked-box" class="hidden p-6 bg-amber-50 border border-amber-200 rounded-2xl text-center space-y-3">
-        <div class="w-12 h-12 bg-amber-100 text-amber-700 rounded-full flex items-center justify-center mx-auto text-xl font-bold">🔒</div>
+        <div id="retake-blocked-icon" class="w-12 h-12 bg-amber-100 text-amber-700 rounded-full flex items-center justify-center mx-auto text-xl font-bold">🔒</div>
         <h3 class="text-lg font-bold text-stone-900">පාඨමාලාව දැනටමත් අවසන් කර ඇත (Course Completed / Attempted)</h3>
         <p id="retake-blocked-msg" class="text-xs text-stone-600 max-w-md mx-auto"></p>
-        <div class="pt-3">
+        <div class="pt-3 flex flex-wrap justify-center gap-3">
+            <button id="enter-review-btn" type="button" class="hidden px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl text-xs transition shadow-sm">📖 Review Video / PDF (Quiz නොමැතිව නරඹන්න)</button>
             <a href="qat-dashboard.html" class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl text-xs transition">Go to Dashboard</a>
+        </div>
+    </div>
+
+    <!-- Free Review Mode Section for Passed Courses (Video & PDF only, No Checkpoints, No Final Quiz) -->
+    <div id="review-section" class="hidden space-y-5">
+        <div class="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 font-medium">
+            📖 <b>Review Mode:</b> ඔබ මෙම පාඨමාලාව සමත් වී ඇති බැවින් නැවත මතක් කර ගැනීම සඳහා Video සහ PDF නිදහසේ නැරඹිය හැක (Video Quizzes හෝ Final Quiz නොපැමිණේ).
+        </div>
+
+        <div id="review-tabs" class="hidden flex gap-2 border-b border-gray-200 pb-3">
+            <button id="review-tab-video" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold transition bg-blue-600 text-white shadow-sm">🎬 Video</button>
+            <button id="review-tab-pdf" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold transition bg-stone-100 text-stone-700 hover:bg-stone-200">📄 PDF Document</button>
+        </div>
+
+        <div id="review-video-wrap" class="hidden relative bg-black rounded-2xl overflow-hidden aspect-video shadow-2xl"></div>
+        <div id="review-pdf-wrap" class="hidden w-full h-[75vh] bg-white border border-gray-200 rounded-xl overflow-hidden flex items-center justify-center text-stone-400 text-sm shadow-sm"></div>
+        <div id="review-empty-msg" class="hidden p-6 bg-stone-50 rounded-xl border border-stone-200 text-center text-sm text-stone-500">
+            මෙම පාඨමාලාවට Review කිරීමට Video හෝ PDF ලේඛනයක් අමුණා නැත.
+        </div>
+
+        <div class="border-t pt-5 mt-6 flex justify-between items-center">
+            <button id="review-back-btn" type="button" class="py-2.5 px-5 bg-stone-100 hover:bg-stone-200 text-stone-700 font-semibold rounded-xl text-sm transition">&larr; Back</button>
+            <a href="qat-dashboard.html" class="py-2.5 px-6 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl text-sm transition shadow-sm">Go to Dashboard</a>
         </div>
     </div>
 
@@ -201,6 +225,7 @@
     const courseId = urlParams.get('id');
     const refAdminFromUrl = urlParams.get('ref_admin');
     const deptFromUrl = urlParams.get('dept');
+    const wantReviewFromUrl = urlParams.get('review') === '1';
 
     let session = LMS.getSession();
     if (!session) location.replace('index.html');
@@ -208,6 +233,7 @@
 
     let course = null, quizzes = [], videoQs = [], steps = [], idx = 0, startedAt = null;
     let videoEnded = false;
+    let reviewMode = false;
     let checkpoints = [];
     let cpQuestionIndices = { 0: 0, 1: 0, 2: 0 };
 
@@ -215,8 +241,19 @@
     let timeLeftSeconds = 0;
     let isQuizActive = false;
 
+    function getDriveId(val) {
+        if (!val) return '';
+        const m = String(val).match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/);
+        if (m) return m[1];
+        const m2 = String(val).match(/id=([a-zA-Z0-9_-]+)/);
+        if (m2) return m2[1];
+        if (/^[a-zA-Z0-9_-]{20,}$/.test(String(val).trim())) return String(val).trim();
+        return '';
+    }
+
     /* =========================================================================
        GLOBAL ANTI-SKIP KEYBOARD, FULLSCREEN ZOOM & IFRAME FOCUS GUARD
+       (Automatically inactive in Free Review Mode)
        ========================================================================= */
     let lastSkipWarnAt = 0;
     let toastTimerId = null;
@@ -236,7 +273,7 @@
     }
 
     function isVideoStepActive() {
-        return steps[idx] === 'video' && !document.getElementById('step-video').classList.contains('hidden');
+        return !reviewMode && steps[idx] === 'video' && !document.getElementById('step-video').classList.contains('hidden');
     }
 
     function reclaimFocusFromPlayer() {
@@ -337,6 +374,98 @@
         return arr;
     }
 
+    /* =========================================================================
+       FREE REVIEW MODE FOR COMPLETED & PASSED COURSES
+       ========================================================================= */
+    function enterReviewMode() {
+        if (!course) return;
+        reviewMode = true;
+
+        const fmt = (course.format || 'ALL').toUpperCase();
+        const driveId = getDriveId(course.drive_file_id) || getDriveId(course.video_url);
+        const pdfSrc = course.pdf_file || course.pdf_url;
+        const hasVid = fmt !== 'PDF' && Boolean(driveId || course.video_url);
+        const hasPdf = fmt !== 'VIDEO' && Boolean(pdfSrc);
+        const assignedDept = deptFromUrl || course.department || 'Training';
+
+        document.getElementById('retake-blocked-box').classList.add('hidden');
+        document.getElementById('review-section').classList.remove('hidden');
+        document.getElementById('badge').textContent = `Review Mode | ${assignedDept} Dept`;
+        document.getElementById('progress').textContent = 'Free Review (No Quiz)';
+        document.getElementById('title').textContent = course.name || 'Unnamed Course';
+        document.getElementById('sub').textContent = course.lesson ? `Lesson: ${course.lesson}` : '';
+
+        const vWrap = document.getElementById('review-video-wrap');
+        const pWrap = document.getElementById('review-pdf-wrap');
+        const tabs = document.getElementById('review-tabs');
+        const emptyMsg = document.getElementById('review-empty-msg');
+
+        vWrap.innerHTML = hasVid
+            ? (driveId
+                ? `<iframe src="https://drive.google.com/file/d/${driveId}/preview" class="w-full h-full rounded-2xl" allow="autoplay; fullscreen" allowfullscreen frameborder="0"></iframe>`
+                : `<video controls playsinline src="${esc(course.video_url)}" class="w-full h-full rounded-2xl object-contain"></video>`)
+            : '';
+
+        pWrap.innerHTML = hasPdf
+            ? `<iframe src="${esc(pdfSrc)}#toolbar=0&navpanes=0" class="w-full h-full" frameborder="0"></iframe>`
+            : '';
+
+        const setReviewTab = (tab) => {
+            const btnV = document.getElementById('review-tab-video');
+            const btnP = document.getElementById('review-tab-pdf');
+            const activeCls = 'px-4 py-2 rounded-xl text-xs font-semibold transition bg-blue-600 text-white shadow-sm';
+            const idleCls = 'px-4 py-2 rounded-xl text-xs font-semibold transition bg-stone-100 text-stone-700 hover:bg-stone-200';
+            if (tab === 'video') {
+                vWrap.classList.remove('hidden');
+                pWrap.classList.add('hidden');
+                btnV.className = activeCls;
+                btnP.className = idleCls;
+            } else {
+                vWrap.classList.add('hidden');
+                pWrap.classList.remove('hidden');
+                btnV.className = idleCls;
+                btnP.className = activeCls;
+            }
+        };
+
+        if (hasVid && hasPdf) {
+            tabs.classList.remove('hidden');
+            emptyMsg.classList.add('hidden');
+            setReviewTab('video');
+            document.getElementById('review-tab-video').onclick = () => setReviewTab('video');
+            document.getElementById('review-tab-pdf').onclick = () => setReviewTab('pdf');
+        } else if (hasVid) {
+            tabs.classList.add('hidden');
+            emptyMsg.classList.add('hidden');
+            vWrap.classList.remove('hidden');
+            pWrap.classList.add('hidden');
+        } else if (hasPdf) {
+            tabs.classList.add('hidden');
+            emptyMsg.classList.add('hidden');
+            vWrap.classList.add('hidden');
+            pWrap.classList.remove('hidden');
+        } else {
+            tabs.classList.add('hidden');
+            vWrap.classList.add('hidden');
+            pWrap.classList.add('hidden');
+            emptyMsg.classList.remove('hidden');
+        }
+
+        window.scrollTo(0, 0);
+    }
+
+    function exitReviewMode() {
+        reviewMode = false;
+        document.getElementById('review-video-wrap').innerHTML = '';
+        document.getElementById('review-section').classList.add('hidden');
+        document.getElementById('retake-blocked-box').classList.remove('hidden');
+        document.getElementById('progress').textContent = '';
+        window.scrollTo(0, 0);
+    }
+
+    document.getElementById('enter-review-btn').addEventListener('click', enterReviewMode);
+    document.getElementById('review-back-btn').addEventListener('click', exitReviewMode);
+
     function show() {
         document.querySelectorAll('[id^="step-"]').forEach(el => el.classList.add('hidden'));
         const s = steps[idx];
@@ -418,6 +547,7 @@
     async function loadCourse() {
         if (!courseId) { document.getElementById('title').textContent = 'Course ID not found!'; return; }
 
+        let isBlockedPassed = false;
         if (canSave) {
             const { data: doneRecord } = await supabaseClient
                 .from('qat_completed_courses')
@@ -430,10 +560,12 @@
                 if (!doneRecord.retake_allowed) {
                     const statusText = doneRecord.passed ? 'සාර්ථකව සමත් වී ඇත (Passed)' : 'අසමත් වී ඇත (Failed)';
                     document.getElementById('title').textContent = doneRecord.course_name || 'Course Completed';
+                    document.getElementById('retake-blocked-icon').textContent = doneRecord.passed === false ? '🔒' : '✓';
                     document.getElementById('retake-blocked-msg').innerHTML = `ඔබ <b>${doneRecord.complete_date || 'මීට පෙර'}</b> දින ලකුණු <b>${doneRecord.score || 0} / ${doneRecord.total_marks || 0}</b> ක් ලබාගනිමින් මෙම පාඨමාලාවෙන් <b>${statusText}</b>. නැවත හැදෑරීම සඳහා ඔබගේ Trainer හෝ Department Head ගේ අවසරය ලබාගන්න.`;
                     document.getElementById('retake-blocked-box').classList.remove('hidden');
                     document.getElementById('nav').classList.add('hidden');
-                    return;
+                    if (doneRecord.passed === false) return;
+                    isBlockedPassed = true;
                 } else {
                     document.getElementById('retake-active-box').classList.remove('hidden');
                 }
@@ -441,9 +573,24 @@
         }
 
         const { data, error } = await supabaseClient.from('courses').select('*').eq('id', courseId).maybeSingle();
-        if (error || !data) { document.getElementById('title').textContent = 'Failed to load course details.'; return; }
+        if (error || !data) {
+            if (!isBlockedPassed) document.getElementById('title').textContent = 'Failed to load course details.';
+            return;
+        }
         
         course = data;
+        const f = (data.format || 'ALL').toUpperCase();
+        const hasVid = f !== 'PDF' && Boolean(getDriveId(data.drive_file_id) || getDriveId(data.video_url) || data.video_url);
+        const hasPdf = f !== 'VIDEO' && Boolean(data.pdf_file || data.pdf_url);
+
+        if (isBlockedPassed) {
+            if (hasVid || hasPdf) {
+                document.getElementById('enter-review-btn').classList.remove('hidden');
+                if (wantReviewFromUrl) enterReviewMode();
+            }
+            return;
+        }
+
         const rawQuizzes = Array.isArray(data.final_quizzes) ? data.final_quizzes : [];
         quizzes = shuffle(rawQuizzes.map(q => {
             const sanitized = { ...q };
@@ -452,7 +599,6 @@
         }));
 
         videoQs = Array.isArray(data.video_questions) ? data.video_questions : [];
-        const f = (data.format || 'ALL').toUpperCase();
 
         steps = ['details'];
         if (f !== 'PDF') steps.push('video');
@@ -497,16 +643,6 @@
         const statusText = document.getElementById('video-status-text');
 
         checkpoints = videoQs.filter(p => p.pause_time != null).sort((a, b) => a.pause_time - b.pause_time);
-
-        function getDriveId(val) {
-            if (!val) return '';
-            const m = String(val).match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/);
-            if (m) return m[1];
-            const m2 = String(val).match(/id=([a-zA-Z0-9_-]+)/);
-            if (m2) return m2[1];
-            if (/^[a-zA-Z0-9_-]{20,}$/.test(String(val).trim())) return String(val).trim();
-            return '';
-        }
 
         const driveId = getDriveId(data.drive_file_id) || getDriveId(data.video_url);
 
@@ -565,7 +701,7 @@
             let watchedSec = 0;
             const watchInterval = setInterval(() => {
                 const anyCpActive = checkpoints.some(c => c.active);
-                if (anyCpActive || document.hidden) return;
+                if (anyCpActive || document.hidden || reviewMode) return;
 
                 watchedSec++;
 
