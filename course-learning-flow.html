@@ -26,7 +26,7 @@
     <h1 id="title" class="text-2xl font-bold text-stone-900">Loading Course...</h1>
     <p id="sub" class="text-stone-600 text-sm mt-1 mb-6"></p>
 
-    <!-- Retake Block Notice -->
+    <!-- Retake Block Notice (With "Review Course" Option!) -->
     <div id="retake-blocked-box" class="hidden p-6 bg-amber-50 border border-amber-200 rounded-2xl text-center space-y-3">
         <div class="w-12 h-12 bg-amber-100 text-amber-700 rounded-full flex items-center justify-center mx-auto text-xl font-bold">🔒</div>
         <h3 class="text-lg font-bold text-stone-900">පාඨමාලාව දැනටමත් අවසන් කර ඇත (Course Completed)</h3>
@@ -58,13 +58,12 @@
         <p id="preview-note" class="hidden text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-3 font-medium">Preview Mode: Admin / Super Admin ගේ ලකුණු සටහන් නොවේ.</p>
     </div>
 
-    <!-- Step 2: Custom Designed LMS Video Player (100% Skip-Proof) -->
+    <!-- Step 2: Video Player -->
     <div id="step-video" class="hidden space-y-4">
-        <!-- Player Container -->
-        <div id="lms-player-container" class="relative bg-black rounded-2xl overflow-hidden aspect-video flex flex-col justify-end shadow-2xl select-none group">
+        <div id="lms-player-container" class="relative bg-black rounded-2xl overflow-hidden aspect-video flex flex-col justify-end shadow-2xl select-none">
             <video id="lms-video" class="w-full h-full object-contain cursor-pointer" playsinline></video>
 
-            <!-- Centered Play Indicator -->
+            <!-- Play Overlay -->
             <div id="big-play-overlay" class="absolute inset-0 flex items-center justify-center pointer-events-none transition-opacity duration-300">
                 <div class="w-16 h-16 bg-blue-600/90 text-white rounded-full flex items-center justify-center shadow-lg transform transition-transform hover:scale-110">
                     <svg id="big-play-icon" class="w-8 h-8 ml-1" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
@@ -74,14 +73,12 @@
             <!-- Checkpoint Overlay -->
             <div id="cp-overlay" class="hidden absolute inset-0 bg-white/95 backdrop-blur-sm z-40 overflow-y-auto p-6 flex flex-col justify-center"></div>
 
-            <!-- Custom Controls Bottom Bar (NO Seekbar Slider!) -->
+            <!-- Custom Controls -->
             <div class="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/90 via-black/50 to-transparent p-4 pt-8 z-30 flex flex-col gap-2.5">
-                <!-- Visual-Only Progress Bar (pointer-events-none makes forward dragging 100% impossible!) -->
                 <div id="progress-bar-wrapper" class="w-full h-1.5 bg-white/20 rounded-full overflow-hidden pointer-events-none select-none">
                     <div id="video-progress-fill" class="h-full bg-blue-500 w-0 transition-all duration-150"></div>
                 </div>
 
-                <!-- Custom Bottom Control Buttons -->
                 <div class="flex items-center justify-between text-white text-xs">
                     <div class="flex items-center gap-3">
                         <button type="button" id="ctrl-play-btn" class="hover:text-blue-400 transition p-1 focus:outline-none">
@@ -109,7 +106,7 @@
             </div>
         </div>
         
-        <div class="p-3 bg-blue-50 border border-blue-100 rounded-xl flex items-center justify-between text-xs text-blue-800 font-medium">
+        <div id="video-hint-bar" class="p-3 bg-blue-50 border border-blue-100 rounded-xl flex items-center justify-between text-xs text-blue-800 font-medium">
             <span id="video-hint-text">වීඩියෝව සම්පූර්ණයෙන්ම නරඹා අවසන් වූ පසු "Next" බොත්තම සක්‍රිය වේ. Forward Skip කිරීම තහනම්ය.</span>
             <span id="video-status-text" class="font-bold"></span>
         </div>
@@ -159,7 +156,6 @@
 
     let course = null, quizzes = [], videoQs = [], steps = [], idx = 0, startedAt = null;
     
-    // Strict Progression State
     let isReviewMode = false;
     let videoEnded = false;
     let maxWatchedTime = 0;
@@ -193,15 +189,17 @@
         const nextBtn = document.getElementById('next-btn');
 
         if (isReviewMode) {
+            // Review Mode Button Titles
             nextBtn.innerHTML = (idx === steps.length - 1) ? 'Finish Review &rarr;' : 'Next &rarr;';
             document.getElementById('progress').textContent = `Reference Step ${idx + 1} / ${steps.length}`;
             nextBtn.disabled = false;
             nextBtn.classList.remove('opacity-40', 'cursor-not-allowed', 'pointer-events-none');
         } else {
+            // Normal Mode Button Titles
             nextBtn.innerHTML = s === 'details' ? 'Start Learning &rarr;' : s === 'final-quiz' ? 'Submit Quiz &check;' : 'Next &rarr;';
             document.getElementById('progress').textContent = last ? '' : `Step ${idx + 1} / ${steps.length - 1}`;
 
-            // On video step: Next button is locked until video ends!
+            // Video Step Lock
             if (s === 'video') {
                 if (!videoEnded) {
                     nextBtn.disabled = true;
@@ -260,6 +258,7 @@
     });
     
     document.getElementById('next-btn').addEventListener('click', () => {
+        // Review Mode Next Handler (Walks through Video -> PDF -> Dashboard)
         if (isReviewMode) {
             if (idx < steps.length - 1) {
                 idx++;
@@ -270,6 +269,7 @@
             return;
         }
 
+        // Normal Exam Mode
         if (steps[idx] === 'video') {
             if (!videoEnded) {
                 return alert('වීඩියෝව සම්පූර්ණයෙන්ම නරඹා අවසන් කළ යුතුය.');
@@ -280,12 +280,16 @@
         idx++; show();
     });
 
+    /* =========================================================================
+       REVIEW / REFERENCE MODE ENABLER
+       ========================================================================= */
     function startReviewMode() {
         isReviewMode = true;
         document.getElementById('retake-blocked-box').classList.add('hidden');
         document.getElementById('review-mode-banner').classList.remove('hidden');
         document.getElementById('nav').classList.remove('hidden');
 
+        // Steps in Review Mode: ONLY Video & PDF (Quiz completely removed!)
         const f = (course.format || 'ALL').toUpperCase();
         steps = [];
         if (f !== 'PDF') steps.push('video');
@@ -293,6 +297,7 @@
 
         if (!steps.length) steps = ['details'];
 
+        // Make progress bar clickable and draggable in review mode!
         const vWrap = document.getElementById('progress-bar-wrapper');
         if (vWrap) {
             vWrap.classList.remove('pointer-events-none');
@@ -312,10 +317,13 @@
         show();
     }
 
+    /* =========================================================================
+       LOAD COURSE (DATA LOADED FIRST TO ENSURE REVIEW MODE NEVER BLANKS)
+       ========================================================================= */
     async function loadCourse() {
         if (!courseId) { document.getElementById('title').textContent = 'Course ID not found!'; return; }
 
-        // Fetch Course Data First
+        // 1. Fetch Course Data from Supabase FIRST!
         const { data, error } = await supabaseClient.from('courses').select('*').eq('id', courseId).maybeSingle();
         if (error || !data) { document.getElementById('title').textContent = 'Failed to load course details.'; return; }
         
@@ -341,16 +349,15 @@
         document.getElementById('details-info').innerHTML = `
             <p>Department: <b class="text-blue-700">${esc(assignedDept)}</b></p>
             <p>Created by Trainer: <b class="font-mono text-stone-800">${esc(assignedAdmin)}</b></p>
-            <p>Quiz Questions: <b>${quizzes.length}</b> (Shuffled) | Total Marks: <b>${round2(total)}</b></p>
+            <p>Quiz Questions: <b>${quizzes.length}</b> | Total Marks: <b>${round2(total)}</b></p>
             <p>Time Limit: <b class="text-blue-700">${course.quiz_time_limit || 15} Minutes</b></p>
             <p>Pass Mark: <b>${Number(data.pass_percent) || 50}%</b></p>
         `;
         document.getElementById('preview-note').classList.toggle('hidden', canSave);
         document.getElementById('quiz-time-display-badge').textContent = `Time Limit: ${course.quiz_time_limit || 15} Mins`;
 
-        // Setup In-House Video Player
-        setupLMSCustomPlayer(data);
-
+        // Pre-initialize Video Player & PDF
+        setupLMSPlayer(data);
         const pdf = data.pdf_file || data.pdf_url;
         document.getElementById('pdf-box').innerHTML = pdf
             ? `<iframe src="${esc(pdf)}#toolbar=0&navpanes=0" class="w-full h-full" frameborder="0"></iframe>`
@@ -358,7 +365,7 @@
 
         renderFinalQuiz();
 
-        // Retake check
+        // 2. NOW check Attempt & Retake status!
         if (canSave) {
             const { data: doneRecord } = await supabaseClient
                 .from('qat_completed_courses')
@@ -369,7 +376,8 @@
 
             if (doneRecord) {
                 if (doneRecord.passed === true && !doneRecord.retake_allowed) {
-                    document.getElementById('retake-blocked-msg').innerHTML = `ඔබ <b>${doneRecord.complete_date || 'මීට පෙර'}</b> දින ලකුණු <b>${doneRecord.score || 0} / ${doneRecord.total_marks || 0}</b> ක් ලබාගනිමින් මෙම පාඨමාලාව සාර්ථකව Pass වී ඇත.`;
+                    // Show Block Screen with working Review Mode Button!
+                    document.getElementById('retake-blocked-msg').innerHTML = `ඔබ <b>${doneRecord.complete_date || 'මීට පෙර'}</b> දින ලකුණු <b>${doneRecord.score || 0} / ${doneRecord.total_marks || 0}</b> ක් ලබාගනිමින් මෙම පාඨමාලාව සාර්ථකව Pass වී ඇත. ඔබට අවශ්‍ය නම් මෙහි ඇති වීඩියෝව සහ PDF ලේඛනය පහත බොත්තම ඔබා නැවත නැරඹිය හැක.`;
                     document.getElementById('retake-blocked-box').classList.remove('hidden');
                     document.getElementById('nav').classList.add('hidden');
                     return;
@@ -379,6 +387,7 @@
             }
         }
 
+        // Normal Exam Flow Steps
         steps = ['details'];
         if (f !== 'PDF') steps.push('video');
         if (f !== 'VIDEO') steps.push('pdf');
@@ -387,10 +396,7 @@
         show();
     }
 
-    /* =========================================================================
-       IN-HOUSE CUSTOM LMS VIDEO PLAYER (100% NO-SEEKBAR, 100% UNBEATABLE ANTI-SKIP)
-       ========================================================================= */
-    function setupLMSCustomPlayer(data) {
+    function setupLMSPlayer(data) {
         const v = document.getElementById('lms-video');
         const playBtn = document.getElementById('ctrl-play-btn');
         const playIcon = document.getElementById('ctrl-play-icon');
@@ -418,15 +424,9 @@
 
         const driveId = getDriveId(data.drive_file_id) || getDriveId(data.video_url);
 
-        // High speed direct stream URL
         let videoSrc = data.video_url || '';
         if (driveId) {
-            const apiKey = window.LMS?.config?.driveApiKey || '';
-            if (apiKey) {
-                videoSrc = `https://www.googleapis.com/drive/v3/files/${driveId}?alt=media&key=${encodeURIComponent(apiKey)}`;
-            } else {
-                videoSrc = `https://drive.google.com/uc?export=download&id=${driveId}`;
-            }
+            videoSrc = `https://lh3.googleusercontent.com/d/${driveId}`;
         }
 
         if (!videoSrc) {
@@ -446,13 +446,10 @@
 
         function togglePlay() {
             if (v.paused || v.ended) {
-                v.play().then(() => {
-                    playIcon.classList.add('hidden');
-                    pauseIcon.classList.remove('hidden');
-                    bigOverlay.classList.add('opacity-0');
-                }).catch(err => {
-                    console.warn('Play interrupted:', err);
-                });
+                v.play();
+                playIcon.classList.add('hidden');
+                pauseIcon.classList.remove('hidden');
+                bigOverlay.classList.add('opacity-0');
             } else {
                 v.pause();
                 playIcon.classList.remove('hidden');
@@ -475,10 +472,9 @@
             else document.exitFullscreen();
         });
 
-        // Block Keyboard Arrow Seeking
         window.addEventListener('keydown', (e) => {
             if (steps[idx] === 'video') {
-                if (e.key === 'ArrowRight' || e.key === 'PageUp' || e.key === 'l' || e.key === 'L') {
+                if (!isReviewMode && (e.key === 'ArrowRight' || e.key === 'PageUp' || e.key === 'l' || e.key === 'L')) {
                     e.preventDefault();
                     showSkipBlockedWarning();
                 }
@@ -490,9 +486,9 @@
         });
 
         v.addEventListener('ratechange', () => {
-            if (v.playbackRate > 1.05) {
+            if (!isReviewMode && v.playbackRate > 1.05) {
                 v.playbackRate = 1.0;
-                alert('වීඩියෝව වේගවත් කර (Fast Forward) නැරඹීම තහනම් කර ඇත.');
+                alert('වීඩියෝව වේගවත් කර නැරඹීම තහනම් කර ඇත.');
             }
         });
 
@@ -500,7 +496,6 @@
             durTimeEl.textContent = fmtTime(v.duration);
         });
 
-        // Strict Time Tracking (Snap Back on Forward Seek)
         v.addEventListener('timeupdate', () => {
             curTimeEl.textContent = fmtTime(v.currentTime);
 
@@ -554,15 +549,6 @@
                 onVideoFinished();
             }
         });
-
-        // Fallback for cookie scan
-        v.addEventListener('error', () => {
-            if (driveId) {
-                container.innerHTML = `
-                    <iframe src="https://drive.google.com/file/d/${driveId}/preview" class="w-full h-full rounded-2xl" allow="autoplay" frameborder="0"></iframe>
-                `;
-            }
-        });
     }
 
     function showSkipBlockedWarning() {
@@ -574,10 +560,12 @@
     }
 
     function onVideoFinished() {
-        const allPassed = checkpoints.every(c => c.passed);
-        if (!allPassed) {
-            alert('වීඩියෝවේ සියලුම Checkpoint ප්‍රශ්න නිවැරදිව අවසන් කළ යුතුය.');
-            return;
+        if (!isReviewMode) {
+            const allPassed = checkpoints.every(c => c.passed);
+            if (!allPassed) {
+                alert('වීඩියෝවේ සියලුම Checkpoint ප්‍රශ්න නිවැරදිව අවසන් කළ යුතුය.');
+                return;
+            }
         }
 
         videoEnded = true;
@@ -600,12 +588,12 @@
         if (isReviewMode) return;
 
         cp.active = true;
-        if (v) v.pause();
+        v.pause();
         if (document.fullscreenElement) document.exitFullscreen();
 
         const ov = document.getElementById('cp-overlay');
         const qList = cp.questions || [];
-        if (!qList.length) { cp.passed = true; cp.active = false; if (v) v.play(); return; }
+        if (!qList.length) { cp.passed = true; cp.active = false; v.play(); return; }
 
         const qIndex = (cpQuestionIndices[ci] || 0) % qList.length;
         const currentQ = qList[qIndex];
@@ -643,7 +631,7 @@
                 cp.active = false;
                 setTimeout(() => {
                     ov.classList.add('hidden');
-                    if (v) v.play();
+                    v.play();
                 }, 1200);
             } else {
                 cpQuestionIndices[ci] = (cpQuestionIndices[ci] + 1) % qList.length;
@@ -654,7 +642,9 @@
                     fb.className = 'text-xs font-bold text-rose-600';
                     setTimeout(() => {
                         ov.classList.add('hidden');
-                        if (v) { v.currentTime = 0; maxWatchedTime = 0; v.play(); }
+                        v.currentTime = 0;
+                        maxWatchedTime = 0;
+                        v.play();
                     }, 1800);
                 } else if (ci === 1) {
                     const prevTime = checkpoints[0]?.pause_time || 0;
@@ -662,14 +652,18 @@
                     fb.className = 'text-xs font-bold text-rose-600';
                     setTimeout(() => {
                         ov.classList.add('hidden');
-                        if (v) { v.currentTime = prevTime; maxWatchedTime = prevTime; v.play(); }
+                        v.currentTime = prevTime;
+                        maxWatchedTime = prevTime;
+                        v.play();
                     }, 1800);
                 } else {
                     fb.textContent = '✗ වැරදියි! සම්පූර්ණ වීඩියෝව නැවත මුල සිට නැරඹිය යුතුය.';
                     fb.className = 'text-xs font-bold text-rose-600';
                     setTimeout(() => {
                         ov.classList.add('hidden');
-                        if (v) { v.currentTime = 0; maxWatchedTime = 0; v.play(); }
+                        v.currentTime = 0;
+                        maxWatchedTime = 0;
+                        v.play();
                     }, 1800);
                 }
             }
