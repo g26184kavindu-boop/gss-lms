@@ -32,8 +32,9 @@
         <h3 class="text-lg font-bold text-stone-900">පාඨමාලාව දැනටමත් අවසන් කර ඇත (Course Completed)</h3>
         <p id="retake-blocked-msg" class="text-xs text-stone-600 max-w-md mx-auto"></p>
         
+        <!-- Two Action Buttons: Review Material OR Return to Dashboard -->
         <div class="pt-3 flex flex-wrap gap-2 justify-center">
-            <button type="button" onclick="startReviewMode()" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl text-xs transition shadow-sm flex items-center gap-1.5 cursor-pointer">
+            <button type="button" onclick="startReviewMode()" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl text-xs transition shadow-sm flex items-center gap-1.5">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
                 <span>Review Learning Materials (Video / PDF පමණක් නරඹන්න)</span>
             </button>
@@ -49,7 +50,7 @@
     <!-- Active Review Mode Banner -->
     <div id="review-mode-banner" class="hidden p-3 bg-blue-50 border border-blue-200 rounded-xl text-xs text-blue-800 font-semibold mb-4 flex justify-between items-center">
         <span>📖 Reference Mode: ඔබ මෙම පාඨමාලාව කලින් Pass වී ඇති බැවින් ප්‍රශ්න නොමැතිව වීඩියෝව සහ PDF ලේඛනය ඕනෑම අයුරකින් නැරඹිය හැක.</span>
-        <a href="qat-dashboard.html" class="text-blue-700 underline text-[11px] font-bold">Dashboard</a>
+        <a href="qat-dashboard.html" class="text-blue-700 underline text-[11px]">Dashboard</a>
     </div>
 
     <!-- Step 1: Details -->
@@ -156,7 +157,8 @@
 
     let course = null, quizzes = [], videoQs = [], steps = [], idx = 0, startedAt = null;
     
-    let isReviewMode = false;
+    // Modes
+    let isReviewMode = false; // 👈 True if student is reviewing passed material
     let videoEnded = false;
     let maxWatchedTime = 0;
     let lastValidTime = 0;
@@ -179,42 +181,30 @@
     function show() {
         document.querySelectorAll('[id^="step-"]').forEach(el => el.classList.add('hidden'));
         const s = steps[idx];
-        const stepEl = document.getElementById('step-' + s);
-        if (stepEl) stepEl.classList.remove('hidden');
-
+        document.getElementById('step-' + s).classList.remove('hidden');
         const last = s === 'result';
         document.getElementById('nav').classList.toggle('hidden', last);
         document.getElementById('back-btn').classList.toggle('invisible', idx === 0 || s === 'final-quiz');
+        document.getElementById('next-btn').innerHTML = s === 'details' ? 'Start Learning &rarr;' : s === 'final-quiz' ? 'Submit Quiz &check;' : 'Next &rarr;';
+        document.getElementById('progress').textContent = last ? '' : `Step ${idx + 1} / ${steps.length - 1}`;
 
         const nextBtn = document.getElementById('next-btn');
 
-        if (isReviewMode) {
-            // Review Mode Button Titles
-            nextBtn.innerHTML = (idx === steps.length - 1) ? 'Finish Review &rarr;' : 'Next &rarr;';
-            document.getElementById('progress').textContent = `Reference Step ${idx + 1} / ${steps.length}`;
-            nextBtn.disabled = false;
-            nextBtn.classList.remove('opacity-40', 'cursor-not-allowed', 'pointer-events-none');
-        } else {
-            // Normal Mode Button Titles
-            nextBtn.innerHTML = s === 'details' ? 'Start Learning &rarr;' : s === 'final-quiz' ? 'Submit Quiz &check;' : 'Next &rarr;';
-            document.getElementById('progress').textContent = last ? '' : `Step ${idx + 1} / ${steps.length - 1}`;
-
-            // Video Step Lock
-            if (s === 'video') {
-                if (!videoEnded) {
-                    nextBtn.disabled = true;
-                    nextBtn.classList.add('opacity-40', 'cursor-not-allowed', 'pointer-events-none');
-                } else {
-                    nextBtn.disabled = false;
-                    nextBtn.classList.remove('opacity-40', 'cursor-not-allowed', 'pointer-events-none');
-                }
+        // VIDEO STEP: Lock Next button only if taking course normally (NOT in Review Mode)
+        if (s === 'video' && !isReviewMode) {
+            if (!videoEnded) {
+                nextBtn.disabled = true;
+                nextBtn.classList.add('opacity-40', 'cursor-not-allowed', 'pointer-events-none');
             } else {
                 nextBtn.disabled = false;
                 nextBtn.classList.remove('opacity-40', 'cursor-not-allowed', 'pointer-events-none');
             }
+        } else {
+            nextBtn.disabled = false;
+            nextBtn.classList.remove('opacity-40', 'cursor-not-allowed', 'pointer-events-none');
         }
 
-        if (s === 'final-quiz' && !isQuizActive && !isReviewMode) {
+        if (s === 'final-quiz' && !isQuizActive) {
             isQuizActive = true;
             startQuizTimer(course.quiz_time_limit || 15);
         }
@@ -248,29 +238,10 @@
         }, 1000);
     }
 
-    document.getElementById('back-btn').addEventListener('click', () => { 
-        if (idx > 0) { 
-            idx--; 
-            show(); 
-        } else if (isReviewMode) {
-            window.location.href = 'qat-dashboard.html';
-        }
-    });
+    document.getElementById('back-btn').addEventListener('click', () => { if (idx > 0) { idx--; show(); } });
     
     document.getElementById('next-btn').addEventListener('click', () => {
-        // Review Mode Next Handler (Walks through Video -> PDF -> Dashboard)
-        if (isReviewMode) {
-            if (idx < steps.length - 1) {
-                idx++;
-                show();
-            } else {
-                window.location.href = 'qat-dashboard.html';
-            }
-            return;
-        }
-
-        // Normal Exam Mode
-        if (steps[idx] === 'video') {
+        if (steps[idx] === 'video' && !isReviewMode) {
             if (!videoEnded) {
                 return alert('වීඩියෝව සම්පූර්ණයෙන්ම නරඹා අවසන් කළ යුතුය.');
             }
@@ -289,15 +260,13 @@
         document.getElementById('review-mode-banner').classList.remove('hidden');
         document.getElementById('nav').classList.remove('hidden');
 
-        // Steps in Review Mode: ONLY Video & PDF (Quiz completely removed!)
+        // Change steps to ONLY video & PDF (Remove final quiz completely!)
         const f = (course.format || 'ALL').toUpperCase();
-        steps = [];
+        steps = ['details'];
         if (f !== 'PDF') steps.push('video');
         if (f !== 'VIDEO') steps.push('pdf');
 
-        if (!steps.length) steps = ['details'];
-
-        // Make progress bar clickable and draggable in review mode!
+        // Make video progress bar seekable in Review Mode
         const vWrap = document.getElementById('progress-bar-wrapper');
         if (vWrap) {
             vWrap.classList.remove('pointer-events-none');
@@ -317,13 +286,31 @@
         show();
     }
 
-    /* =========================================================================
-       LOAD COURSE (DATA LOADED FIRST TO ENSURE REVIEW MODE NEVER BLANKS)
-       ========================================================================= */
     async function loadCourse() {
         if (!courseId) { document.getElementById('title').textContent = 'Course ID not found!'; return; }
 
-        // 1. Fetch Course Data from Supabase FIRST!
+        // Retake & Attempt Verification
+        if (canSave) {
+            const { data: doneRecord } = await supabaseClient
+                .from('qat_completed_courses')
+                .select('*')
+                .eq('gid', session.gid)
+                .eq('course_id', courseId)
+                .maybeSingle();
+
+            if (doneRecord) {
+                if (doneRecord.passed === true && !doneRecord.retake_allowed) {
+                    document.getElementById('title').textContent = doneRecord.course_name || 'Course Completed';
+                    document.getElementById('retake-blocked-msg').innerHTML = `ඔබ <b>${doneRecord.complete_date || 'මීට පෙර'}</b> දින ලකුණු <b>${doneRecord.score || 0} / ${doneRecord.total_marks || 0}</b> ක් ලබාගනිමින් මෙම පාඨමාලාව සාර්ථකව Pass වී ඇත. ඔබට අවශ්‍ය නම් මෙහි ඇති වීඩියෝව සහ PDF ලේඛනය පහත බොත්තම ඔබා නැවත නැරඹිය හැක.`;
+                    document.getElementById('retake-blocked-box').classList.remove('hidden');
+                    document.getElementById('nav').classList.add('hidden');
+                    return;
+                } else if (doneRecord.retake_allowed === true) {
+                    document.getElementById('retake-active-box').classList.remove('hidden');
+                }
+            }
+        }
+
         const { data, error } = await supabaseClient.from('courses').select('*').eq('id', courseId).maybeSingle();
         if (error || !data) { document.getElementById('title').textContent = 'Failed to load course details.'; return; }
         
@@ -337,6 +324,11 @@
 
         videoQs = Array.isArray(data.video_questions) ? data.video_questions : [];
         const f = (data.format || 'ALL').toUpperCase();
+
+        steps = ['details'];
+        if (f !== 'PDF') steps.push('video');
+        if (f !== 'VIDEO') steps.push('pdf');
+        steps.push('final-quiz', 'result');
 
         const assignedDept = deptFromUrl || course.department || 'Training';
         const assignedAdmin = refAdminFromUrl || course.created_by || 'Trainer';
@@ -356,7 +348,6 @@
         document.getElementById('preview-note').classList.toggle('hidden', canSave);
         document.getElementById('quiz-time-display-badge').textContent = `Time Limit: ${course.quiz_time_limit || 15} Mins`;
 
-        // Pre-initialize Video Player & PDF
         setupLMSPlayer(data);
         const pdf = data.pdf_file || data.pdf_url;
         document.getElementById('pdf-box').innerHTML = pdf
@@ -364,35 +355,6 @@
             : '<p class="text-stone-400">PDF ලේඛනයක් අමුණා නැත.</p>';
 
         renderFinalQuiz();
-
-        // 2. NOW check Attempt & Retake status!
-        if (canSave) {
-            const { data: doneRecord } = await supabaseClient
-                .from('qat_completed_courses')
-                .select('*')
-                .eq('gid', session.gid)
-                .eq('course_id', courseId)
-                .maybeSingle();
-
-            if (doneRecord) {
-                if (doneRecord.passed === true && !doneRecord.retake_allowed) {
-                    // Show Block Screen with working Review Mode Button!
-                    document.getElementById('retake-blocked-msg').innerHTML = `ඔබ <b>${doneRecord.complete_date || 'මීට පෙර'}</b> දින ලකුණු <b>${doneRecord.score || 0} / ${doneRecord.total_marks || 0}</b> ක් ලබාගනිමින් මෙම පාඨමාලාව සාර්ථකව Pass වී ඇත. ඔබට අවශ්‍ය නම් මෙහි ඇති වීඩියෝව සහ PDF ලේඛනය පහත බොත්තම ඔබා නැවත නැරඹිය හැක.`;
-                    document.getElementById('retake-blocked-box').classList.remove('hidden');
-                    document.getElementById('nav').classList.add('hidden');
-                    return;
-                } else if (doneRecord.retake_allowed === true) {
-                    document.getElementById('retake-active-box').classList.remove('hidden');
-                }
-            }
-        }
-
-        // Normal Exam Flow Steps
-        steps = ['details'];
-        if (f !== 'PDF') steps.push('video');
-        if (f !== 'VIDEO') steps.push('pdf');
-        steps.push('final-quiz', 'result');
-
         show();
     }
 
@@ -504,6 +466,7 @@
                 progressFill.style.width = `${pct}%`;
             }
 
+            // In Review Mode: Skip check & Pause questions are NOT triggered!
             if (isReviewMode) return;
 
             const diff = v.currentTime - lastValidTime;
@@ -585,7 +548,7 @@
     }
 
     function triggerCheckpoint(v, cp, ci) {
-        if (isReviewMode) return;
+        if (isReviewMode) return; // Never trigger in review mode
 
         cp.active = true;
         v.pause();
@@ -671,7 +634,7 @@
     }
 
     function renderFinalQuiz() {
-        if (isReviewMode) return;
+        if (isReviewMode) return; // Do not render quiz in review mode
 
         const c = document.getElementById('final-quiz-container');
         if (!quizzes.length) {
@@ -725,7 +688,7 @@
     }
 
     async function submitQuiz(autoSubmit = false) {
-        if (isReviewMode) return;
+        if (isReviewMode) return; // Never submit in review mode
 
         clearInterval(timerInterval);
         document.getElementById('quiz-timer-badge')?.classList.add('hidden');
