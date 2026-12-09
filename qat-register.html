@@ -11,13 +11,19 @@
 </head>
 <body class="bg-gray-50 font-sans min-h-screen p-6">
 
-<div class="max-w-xl mx-auto bg-white p-8 rounded-2xl shadow-sm border border-gray-100 my-8">
+<!-- Registration Form Container -->
+<div id="register-card" class="max-w-xl mx-auto bg-white p-8 rounded-2xl shadow-sm border border-gray-100 my-8">
     <div class="flex justify-between items-center border-b pb-4 mb-6">
         <div>
             <h1 class="text-2xl font-bold text-stone-900">QAT Registration</h1>
-            <p class="text-xs text-stone-500 mt-0.5">Create your account to start learning</p>
+            <p id="reg-subtitle" class="text-xs text-stone-500 mt-0.5">Create your account — Trainer confirmation required before login</p>
         </div>
-        <a href="index.html" class="text-xs font-semibold text-blue-600 hover:underline">Back to Login</a>
+        <a id="back-link" href="index.html" class="text-xs font-semibold text-blue-600 hover:underline">Back to Login</a>
+    </div>
+
+    <div id="link-info-banner" class="hidden mb-5 p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-900 space-y-0.5"></div>
+    <div id="direct-info-banner" class="mb-5 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+        ගිණුම සෑදූ පසු Trainer විසින් තහවුරු (Confirm) කරන තෙක් ඔබගේ ගිණුම <strong>Pending</strong> තත්ත්වයේ පවතී.
     </div>
 
     <form id="qat-register-form" class="space-y-4">
@@ -46,6 +52,13 @@
             <input type="tel" id="qat-tel" placeholder="07XXXXXXXX" required class="w-full px-4 py-2.5 text-sm border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
         </div>
 
+        <div id="trainer-select-wrap" class="hidden">
+            <label for="qat-trainer" class="block text-xs font-semibold uppercase tracking-wider text-stone-700 mb-1">Select Trainer (පුහුණුකරු තෝරන්න)</label>
+            <select id="qat-trainer" class="w-full px-4 py-2.5 text-sm border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white">
+                <option value="">Any Trainer / General Request (ඕනෑම පුහුණුකරුවෙකුට)</option>
+            </select>
+        </div>
+
         <div>
             <label for="qat-password" class="block text-xs font-semibold uppercase tracking-wider text-stone-700 mb-1">Password <span class="text-rose-500">*</span></label>
             <input type="password" id="qat-password" placeholder="At least 8 characters" required class="w-full px-4 py-2.5 text-sm border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
@@ -57,17 +70,191 @@
         </div>
 
         <button type="submit" id="submit-btn" class="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm rounded-xl shadow-sm transition">
-            Create Account &amp; Continue
+            Request Account &amp; Wait for Confirmation
         </button>
     </form>
 </div>
 
+<!-- Pending Confirmation Screen -->
+<div id="pending-card" class="hidden max-w-lg mx-auto bg-white p-8 rounded-2xl shadow-sm border border-gray-100 my-12 text-center space-y-6">
+    <div id="pending-icon-box" class="w-16 h-16 mx-auto rounded-full bg-amber-50 text-amber-600 flex items-center justify-center">
+        <svg class="w-8 h-8 animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+        </svg>
+    </div>
+
+    <div>
+        <span id="pending-badge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200 mb-3">
+            STATUS: PENDING TRAINER APPROVAL
+        </span>
+        <h2 id="pending-title" class="text-2xl font-bold text-stone-900">Account Pending Confirmation</h2>
+        <p id="pending-desc" class="text-sm text-stone-600 mt-2 leading-relaxed">
+            ඔබගේ ගිණුම නිර්මාණය කර ඇත. නමුත් පුහුණුකරු (Trainer) විසින් ඔබව තහවුරු (Confirm) කරන තෙක් මෙම ගිණුම <strong class="text-amber-700">Pending</strong> තත්ත්වයේ පවතී.
+        </p>
+        <p id="pending-sub" class="text-xs text-stone-500 mt-1">Trainer තහවුරු කළ වහාම ස්වයංක්‍රීයව ඔබගේ ගිණුමට පිවිසෙනු ඇත.</p>
+    </div>
+
+    <div id="pending-details" class="bg-stone-50 border border-stone-200 rounded-xl p-4 text-left text-xs space-y-1.5"></div>
+
+    <div id="pending-actions" class="flex flex-col sm:flex-row gap-3">
+        <button type="button" id="check-status-btn" class="flex-1 py-2.5 bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold rounded-xl shadow-sm transition">
+            Check Approval Status
+        </button>
+        <a href="index.html" class="flex-1 py-2.5 bg-stone-100 hover:bg-stone-200 text-stone-700 text-sm font-semibold rounded-xl transition flex items-center justify-center">
+            Back to Login
+        </a>
+    </div>
+</div>
+
 <script>
     const supabaseClient = window.LMS.db;
-    const qv = LMS.postgrestVal;
+    const esc = LMS.esc || (v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
+    const qv = (typeof LMS.postgrestVal === 'function')
+        ? LMS.postgrestVal
+        : (v => {
+            const cleaned = String(v ?? '').trim();
+            return /[,()."']/.test(cleaned) ? `"${cleaned.replace(/"/g, '\\"')}"` : cleaned;
+        });
+
+    const PENDING_STORAGE_KEY = 'pendingQatApproval';
+    const currentSession = LMS.getSession ? LMS.getSession() : null;
+    const isStaffCreator = Boolean(currentSession && (currentSession.role === 'admin' || currentSession.role === 'super_admin'));
+
     const urlParams = new URLSearchParams(window.location.search);
     const redirectUrl = urlParams.get('redirect');
     const isSafe = u => !!u && !/^[a-z][a-z0-9+.-]*:/i.test(u) && !u.startsWith('//');
+
+    let refAdmin = null, refDept = null, refCourse = null;
+    if (redirectUrl && isSafe(redirectUrl)) {
+        try {
+            const parsed = new URL(decodeURIComponent(redirectUrl), window.location.origin);
+            refAdmin = parsed.searchParams.get('ref_admin');
+            refDept = parsed.searchParams.get('dept');
+            refCourse = parsed.searchParams.get('id');
+        } catch (_) {}
+    }
+
+    let trainersList = [];
+    let pollTimer = null;
+    let activePendingGid = null;
+
+    // UI Adjustments for Staff vs Self-Registration
+    if (isStaffCreator) {
+        document.getElementById('reg-subtitle').innerText = 'Create a QAT account directly (Active immediately)';
+        document.getElementById('direct-info-banner').classList.add('hidden');
+        document.getElementById('submit-btn').innerText = 'Create Active QAT Account';
+        const backLink = document.getElementById('back-link');
+        backLink.innerText = 'Back to Dashboard';
+        backLink.href = LMS.HOME[currentSession.role] || 'admin-dashboard.html';
+    } else if (refCourse) {
+        document.getElementById('direct-info-banner').classList.add('hidden');
+        const linkBanner = document.getElementById('link-info-banner');
+        linkBanner.classList.remove('hidden');
+        linkBanner.innerHTML = `
+            <p class="font-semibold">Course Link Registration • Course ID: ${esc(refCourse)}</p>
+            <p class="text-blue-700">${refAdmin ? `Trainer (${esc(refAdmin)}) වෙත ඔබගේ තහවුරු කිරීමේ ඉල්ලීම යොමු කෙරේ.` : 'ගිණුම සෑදූ පසු Trainer විසින් තහවුරු කළ විට පාඨමාලාව ආරම්භ කළ හැක.'}</p>
+        `;
+    }
+
+    async function loadTrainers() {
+        if (isStaffCreator || refAdmin) return;
+        try {
+            const { data } = await supabaseClient
+                .from('admins')
+                .select('admin_g_id, admin_name, department, status')
+                .order('admin_name', { ascending: true });
+            trainersList = (data || []).filter(a => !a.status || String(a.status).toLowerCase() === 'active');
+            if (trainersList.length > 0) {
+                const wrap = document.getElementById('trainer-select-wrap');
+                const sel = document.getElementById('qat-trainer');
+                wrap.classList.remove('hidden');
+                sel.innerHTML = `<option value="">Any Trainer / General Request (ඕනෑම පුහුණුකරුවෙකුට)</option>` +
+                    trainersList.map(tr => `<option value="${esc(tr.admin_g_id)}">${esc(tr.admin_name)} (${esc(tr.admin_g_id)}) — ${esc(tr.department || 'Training')} Dept</option>`).join('');
+            }
+        } catch (_) {}
+    }
+
+    function showPendingScreen(qatObj) {
+        activePendingGid = qatObj.qat_g_id;
+        document.getElementById('register-card').classList.add('hidden');
+        document.getElementById('pending-card').classList.remove('hidden');
+
+        document.getElementById('pending-details').innerHTML = `
+            <div class="flex justify-between"><span class="text-stone-500">QAT Name:</span><span class="font-semibold text-stone-800">${esc(qatObj.name)}</span></div>
+            <div class="flex justify-between"><span class="text-stone-500">QAT G ID:</span><span class="font-mono font-semibold text-blue-600">${esc(qatObj.qat_g_id)}</span></div>
+            <div class="flex justify-between"><span class="text-stone-500">Username:</span><span class="font-mono text-stone-700">${esc(qatObj.user_name)}</span></div>
+            ${qatObj.registered_via_admin ? `<div class="flex justify-between"><span class="text-stone-500">Assigned Trainer ID:</span><span class="font-mono font-semibold text-stone-700">${esc(qatObj.registered_via_admin)}</span></div>` : ''}
+            ${qatObj.registered_via_course ? `<div class="flex justify-between"><span class="text-stone-500">Target Course:</span><span class="font-mono font-semibold text-emerald-700">${esc(qatObj.registered_via_course)}</span></div>` : ''}
+        `;
+
+        if (pollTimer) clearInterval(pollTimer);
+        pollTimer = setInterval(() => checkApprovalStatus(false), 4000);
+    }
+
+    function showDeclinedState(msg) {
+        if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+        localStorage.removeItem(PENDING_STORAGE_KEY);
+        document.getElementById('pending-icon-box').className = 'w-16 h-16 mx-auto rounded-full bg-rose-50 text-rose-600 flex items-center justify-center';
+        document.getElementById('pending-badge').className = 'inline-block px-3 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-700 mb-3';
+        document.getElementById('pending-badge').innerText = 'REQUEST DECLINED';
+        document.getElementById('pending-title').innerText = 'Registration Declined';
+        document.getElementById('pending-desc').innerText = msg;
+        document.getElementById('pending-sub').innerText = '';
+        document.getElementById('pending-actions').innerHTML = `
+            <button type="button" onclick="window.location.reload()" class="flex-1 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-xl transition">Register Again</button>
+            <a href="index.html" class="flex-1 py-2.5 bg-stone-100 hover:bg-stone-200 text-stone-700 text-sm font-semibold rounded-xl transition flex items-center justify-center">Back to Login</a>
+        `;
+    }
+
+    async function checkApprovalStatus(manual = false) {
+        if (!activePendingGid) return;
+        const btn = document.getElementById('check-status-btn');
+        if (manual && btn) { btn.disabled = true; btn.innerText = 'Checking...'; }
+        try {
+            const { data, error } = await supabaseClient
+                .from('qats')
+                .select('*')
+                .eq('qat_g_id', activePendingGid)
+                .maybeSingle();
+
+            if (error) {
+                if (manual) alert(error.message);
+                return;
+            }
+            if (!data) {
+                showDeclinedState('Trainer විසින් ඔබගේ ගිණුම් ඉල්ලීම ප්‍රතික්ෂේප කර හෝ ඉවත් කර ඇත.');
+                return;
+            }
+            const st = String(data.status || '').toLowerCase();
+            if (st === 'active') {
+                if (pollTimer) clearInterval(pollTimer);
+                localStorage.removeItem(PENDING_STORAGE_KEY);
+                localStorage.setItem('currentQat', JSON.stringify(data));
+                localStorage.setItem('currentLmsUserRole', 'qat');
+                sessionStorage.setItem('lms_online_since', String(Date.now()));
+                alert('Trainer විසින් ඔබගේ ගිණුම තහවුරු කරන ලදී! පද්ධතියට පිවිසෙමින් පවතී...');
+
+                if (redirectUrl && isSafe(redirectUrl)) {
+                    window.location.replace(decodeURIComponent(redirectUrl));
+                } else if (data.registered_via_course) {
+                    const p = new URLSearchParams({ id: data.registered_via_course });
+                    if (data.registered_via_admin) p.set('ref_admin', data.registered_via_admin);
+                    if (data.department) p.set('dept', data.department);
+                    window.location.replace(`course-learning-flow.html?${p.toString()}`);
+                } else {
+                    window.location.replace('qat-dashboard.html');
+                }
+            } else if (st === 'disabled' || st === 'rejected') {
+                showDeclinedState('Trainer විසින් ඔබගේ ගිණුම් ඉල්ලීම ප්‍රතික්ෂේප කර ඇත.');
+            } else if (manual) {
+                alert('තවමත් Trainer විසින් තහවුරු කර නොමැත — ගිණුම Pending තත්ත්වයේ පවතී.');
+            }
+        } finally {
+            if (manual && btn) { btn.disabled = false; btn.innerText = 'Check Approval Status'; }
+        }
+    }
+
+    document.getElementById('check-status-btn').addEventListener('click', () => checkApprovalStatus(true));
 
     document.getElementById('qat-register-form').addEventListener('submit', async function(e) {
         e.preventDefault();
@@ -94,21 +281,17 @@
 
             if ((admCheck.data?.length > 0) || (qatCheck.data?.length > 0) || (saCheck.data?.length > 0)) {
                 btn.disabled = false;
-                btn.innerText = "Create Account & Continue";
+                btn.innerText = isStaffCreator ? "Create Active QAT Account" : "Request Account & Wait for Confirmation";
                 return alert(`මෙම G ID (${gid}), Username (${username}) හෝ Email එක දැනටමත් භාවිතයේ පවතී.`);
             }
 
             btn.innerText = "Registering...";
 
-            let refAdmin = null, refDept = null, refCourse = null;
-            if (redirectUrl && isSafe(redirectUrl)) {
-                try {
-                    const parsed = new URL(decodeURIComponent(redirectUrl), window.location.origin);
-                    refAdmin = parsed.searchParams.get('ref_admin');
-                    refDept = parsed.searchParams.get('dept');
-                    refCourse = parsed.searchParams.get('id');
-                } catch (_) {}
-            }
+            const chosenGid = document.getElementById('qat-trainer')?.value || '';
+            const chosenTrainer = trainersList.find(t => t.admin_g_id === chosenGid);
+
+            const effectiveAdmin = refAdmin || chosenTrainer?.admin_g_id || (currentSession?.role === 'admin' ? currentSession.gid : null);
+            const effectiveDept = refDept || chosenTrainer?.department || (currentSession?.role === 'admin' ? currentSession.user?.department : null);
 
             const newQat = {
                 user_name: username,
@@ -119,32 +302,36 @@
                 join_date: new Date().toISOString().split('T')[0],
                 profile_picture: '',
                 password: password,
-                status: 'Active',
-                ...(refAdmin ? { registered_via_admin: refAdmin } : {}),
-                ...(refDept ? { department: refDept } : {}),
+                status: isStaffCreator ? 'Active' : 'Pending',
+                ...(effectiveAdmin ? { registered_via_admin: effectiveAdmin } : {}),
+                ...(effectiveDept ? { department: effectiveDept } : {}),
                 ...(refCourse ? { registered_via_course: refCourse } : {})
             };
 
             const { error: insErr } = await supabaseClient.from('qats').insert([newQat]);
             if (insErr) throw insErr;
 
-            localStorage.setItem('currentQat', JSON.stringify(newQat));
-            localStorage.setItem('currentLmsUserRole', 'qat');
-            sessionStorage.setItem('lms_online_since', String(Date.now()));
-
-            alert("Account created successfully! Loading your course...");
-
-            if (redirectUrl && isSafe(redirectUrl)) {
-                window.location.replace(decodeURIComponent(redirectUrl));
-            } else {
-                window.location.replace('qat-dashboard.html');
+            if (isStaffCreator) {
+                alert("New QAT account created successfully (Active)!");
+                window.location.replace('qat-details.html');
+                return;
             }
+
+            localStorage.setItem(PENDING_STORAGE_KEY, JSON.stringify({
+                gid: newQat.qat_g_id,
+                user_name: newQat.user_name,
+                name: newQat.name,
+                courseId: refCourse || ''
+            }));
+            showPendingScreen(newQat);
         } catch (err) {
             alert("Registration error: " + err.message);
             btn.disabled = false;
-            btn.innerText = "Create Account & Continue";
+            btn.innerText = isStaffCreator ? "Create Active QAT Account" : "Request Account & Wait for Confirmation";
         }
     });
+
+    loadTrainers();
 </script>
 </body>
 </html>
