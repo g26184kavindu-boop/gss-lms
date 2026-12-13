@@ -4,11 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Data Management - GSS LMS</title>
-    <!-- 1. CDN Libraries loaded first (Web Standard) -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-    <!-- 2. Core App Logic -->
     <script src="lms-core.js"></script>
     <script src="lms-auth.js"></script>
     <script>LMS.guard(['super_admin']);</script>
@@ -20,7 +18,6 @@
 </head>
 <body class="bg-gray-50 font-sans flex h-screen overflow-hidden">
 
-<!-- Sidebar Section -->
 <aside class="fixed left-0 top-0 h-screen bg-white shadow-xl z-50 w-20 hover:w-64 transition-all duration-300 ease-in-out flex flex-col justify-between py-6 px-4 group border-r border-gray-100 flex-shrink-0">
     <div class="space-y-8 flex flex-col h-full overflow-hidden">
         <div class="flex items-center space-x-3 overflow-hidden flex-shrink-0">
@@ -34,26 +31,23 @@
     </div>
 </aside>
 
-<!-- Main Content Area -->
 <main class="flex-1 ml-20 p-8 overflow-y-auto h-full space-y-8">
     <header class="flex justify-between items-center">
         <div>
             <h1 class="text-3xl font-bold text-stone-900">Data Management</h1>
             <p class="text-stone-500 text-sm mt-1">Master system data export, backup database, and manage audit logs</p>
         </div>
-        <span class="px-3 py-1 bg-purple-50 text-purple-700 text-xs font-semibold rounded-full border border-purple-200">Super Admin Only</span>
+        <span id="scope-badge" class="px-3 py-1 bg-purple-50 text-purple-700 text-xs font-semibold rounded-full border border-purple-200">General Admin (Full System)</span>
     </header>
 
-    <!-- Master Export Cards -->
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <!-- Master Qualifications & Personnel Export Card -->
         <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex flex-col justify-between space-y-4">
             <div>
                 <div class="flex items-center space-x-2">
                     <span class="h-2.5 w-2.5 bg-blue-600 rounded-full"></span>
                     <h3 class="text-lg font-bold text-stone-900">Master Personnel &amp; Qualifications Export</h3>
                 </div>
-                <p class="text-stone-500 text-xs mt-1">මුළු පද්ධතියේම සිටින සියලුම Super Admins, Admins සහ QATs ලාගේ පුද්ගලික තොරතුරු සහ O/L, A/L, Higher Education සුදුසුකම් සහිත සම්පූර්ණ Excel වාර්තාව.</p>
+                <p class="text-stone-500 text-xs mt-1">ඔබගේ බලප්‍රදේශයේ සිටින සියලුම Super Admins, Trainers සහ QATs ලාගේ පුද්ගලික තොරතුරු සහ O/L, A/L, Higher Education සුදුසුකම් සහිත Excel වාර්තාව.</p>
             </div>
             <button onclick="downloadMasterPersonnelExcel()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 px-4 rounded-xl text-xs transition shadow-sm flex items-center justify-center gap-2">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
@@ -61,20 +55,19 @@
             </button>
         </div>
 
-        <!-- Full Database Backup (JSON) Card -->
         <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex flex-col justify-between space-y-4">
             <div>
                 <div class="flex items-center space-x-2">
                     <span class="h-2.5 w-2.5 bg-indigo-600 rounded-full"></span>
                     <h3 class="text-lg font-bold text-stone-900">Complete System Full Database Backup</h3>
                 </div>
-                <p class="text-stone-500 text-xs mt-1">Courses, Questions, Results, Users සහ Retake Audit Logs ඇතුළු සම්පූර්ණ දත්ත ගබඩාවේ Full JSON Backup එක බාගත කිරීම.</p>
+                <p class="text-stone-500 text-xs mt-1">Courses, Questions, Results, Users සහ Retake Audit Logs ඇතුළු දත්ත ගබඩාවේ JSON Backup එක බාගත කිරීම.</p>
             </div>
             <div class="flex gap-2">
-                <button onclick="downloadFullBackup()" class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 px-4 rounded-xl text-xs transition shadow-sm">
+                <button id="backup-btn" onclick="downloadFullBackup()" class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 px-4 rounded-xl text-xs transition shadow-sm">
                     Download Full JSON Backup
                 </button>
-                <label class="flex-1 bg-stone-100 hover:bg-stone-200 text-stone-700 font-semibold py-2.5 px-4 rounded-xl text-xs transition text-center cursor-pointer shadow-sm">
+                <label id="restore-label" class="hidden flex-1 bg-stone-100 hover:bg-stone-200 text-stone-700 font-semibold py-2.5 px-4 rounded-xl text-xs transition text-center cursor-pointer shadow-sm">
                     Restore Backup
                     <input type="file" id="restore-file-input" accept=".json" class="hidden" onchange="restoreFullBackup(event)">
                 </label>
@@ -82,8 +75,8 @@
         </div>
     </div>
 
-    <!-- Bulk Import Data Section -->
-    <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
+    <!-- Bulk Import Data Section (General Admin Only) -->
+    <div id="bulk-import-section" class="hidden bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
         <h3 class="text-lg font-bold text-stone-900">Bulk Import Data (CSV Upload to Supabase)</h3>
         <p class="text-stone-500 text-sm mt-1">Select target table and upload a CSV file to import records directly into Supabase.</p>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4 items-end">
@@ -126,8 +119,7 @@
                     <th class="p-3">Details</th>
                 </tr>
                 </thead>
-                <tbody id="logs-table-body" class="divide-y divide-stone-100 text-stone-700">
-                </tbody>
+                <tbody id="logs-table-body" class="divide-y divide-stone-100 text-stone-700"></tbody>
             </table>
         </div>
     </div>
@@ -135,9 +127,27 @@
 
 <script>
     const supabaseClient = window.LMS.db;
+    const esc = LMS.esc || (v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
+
+    const session = LMS.getSession();
+    const loggedDept = session?.user?.department || 'General';
+    const isGeneralAdmin = !loggedDept || loggedDept === 'General' || loggedDept === 'All';
+    const deptLower = String(loggedDept).trim().toLowerCase();
 
     document.addEventListener("DOMContentLoaded", function() {
         LMS.renderSidebar();
+
+        const badge = document.getElementById('scope-badge');
+        if (badge) badge.textContent = isGeneralAdmin ? 'General Admin (Full System)' : `${loggedDept} Department Only`;
+
+        const backupBtn = document.getElementById('backup-btn');
+        if (backupBtn && !isGeneralAdmin) backupBtn.textContent = `Download ${loggedDept} JSON Backup`;
+
+        if (isGeneralAdmin) {
+            document.getElementById('restore-label')?.classList.remove('hidden');
+            document.getElementById('bulk-import-section')?.classList.remove('hidden');
+        }
+
         loadActivityLogs();
     });
 
@@ -153,20 +163,18 @@
     function loadActivityLogs() {
         let logs = JSON.parse(localStorage.getItem('gss_activity_logs')) || [];
         const tbody = document.getElementById('logs-table-body');
-        tbody.innerHTML = "";
+        if (!tbody) return;
         if (logs.length === 0) {
             tbody.innerHTML = `<tr><td colspan="3" class="p-4 text-center text-stone-400 text-xs">No activity logs recorded yet.</td></tr>`;
             return;
         }
-        logs.forEach(log => {
-            tbody.innerHTML += `
-                <tr class="hover:bg-stone-50">
-                    <td class="p-3 text-xs text-stone-500 whitespace-nowrap">${log.timestamp}</td>
-                    <td class="p-3 font-semibold text-xs text-blue-600">${log.action}</td>
-                    <td class="p-3 text-xs text-stone-600">${log.details}</td>
-                </tr>
-            `;
-        });
+        tbody.innerHTML = logs.map(log => `
+            <tr class="hover:bg-stone-50">
+                <td class="p-3 text-xs text-stone-500 whitespace-nowrap">${esc(log.timestamp)}</td>
+                <td class="p-3 font-semibold text-xs text-blue-600">${esc(log.action)}</td>
+                <td class="p-3 text-xs text-stone-600">${esc(log.details)}</td>
+            </tr>
+        `).join('');
     }
 
     function clearActivityLogs() {
@@ -174,9 +182,6 @@
         loadActivityLogs();
     }
 
-    /* =========================================================================
-       MASTER PERSONNEL & EDUCATIONAL QUALIFICATIONS EXPORT (EXCEL)
-       ========================================================================= */
     async function downloadMasterPersonnelExcel() {
         try {
             const [saRes, admRes, qatRes] = await Promise.all([
@@ -187,33 +192,37 @@
 
             const allRows = [];
 
-            // 1. Super Admins
-            (saRes.data || []).forEach(u => {
-                allRows.push({
-                    'Role': 'Super Admin',
-                    'Department': u.department || 'General',
-                    'G ID': u.super_admin_g_id || '-',
-                    'User Name': u.user_name || '-',
-                    'Full Name': u.super_admin_name || '-',
-                    'Email': u.biz_mail || '-',
-                    'Contact': u.contact || '-',
-                    'NIC': u.nic || '-',
-                    'DOB': u.dob || '-',
-                    'O/L A': u.ol_a || 0,
-                    'O/L B': u.ol_b || 0,
-                    'O/L C': u.ol_c || 0,
-                    'O/L S': u.ol_s || 0,
-                    'O/L F': u.ol_f || 0,
-                    'A/L Stream & Results': u.al_details || '-',
-                    'Higher Education': u.higher_studies || '-',
-                    'Status': u.status || 'Active'
+            (saRes.data || [])
+                .filter(u => isGeneralAdmin || (u.department || '').toLowerCase() === deptLower)
+                .forEach(u => {
+                    allRows.push({
+                        'Role': 'Super Admin',
+                        'Department': u.department || 'General',
+                        'G ID': u.super_admin_g_id || '-',
+                        'User Name': u.user_name || '-',
+                        'Full Name': u.super_admin_name || '-',
+                        'Email': u.biz_mail || '-',
+                        'Contact': u.contact || '-',
+                        'NIC': u.nic || '-',
+                        'DOB': u.dob || '-',
+                        'O/L A': u.ol_a || 0,
+                        'O/L B': u.ol_b || 0,
+                        'O/L C': u.ol_c || 0,
+                        'O/L S': u.ol_s || 0,
+                        'O/L F': u.ol_f || 0,
+                        'A/L Stream & Results': u.al_details || '-',
+                        'Higher Education': u.higher_studies || '-',
+                        'Status': u.status || 'Active'
+                    });
                 });
-            });
 
-            // 2. Department Admins
-            (admRes.data || []).forEach(u => {
+            const scopedAdmins = (admRes.data || [])
+                .filter(u => isGeneralAdmin || (u.department || 'Training').toLowerCase() === deptLower);
+            const scopedAdminGids = new Set(scopedAdmins.map(a => String(a.admin_g_id || '').trim().toLowerCase()));
+
+            scopedAdmins.forEach(u => {
                 allRows.push({
-                    'Role': 'Admin',
+                    'Role': 'Trainer',
                     'Department': u.department || 'Training',
                     'G ID': u.admin_g_id || '-',
                     'User Name': u.user_name || '-',
@@ -233,28 +242,29 @@
                 });
             });
 
-            // 3. QAT Members
-            (qatRes.data || []).forEach(u => {
-                allRows.push({
-                    'Role': 'QAT',
-                    'Department': u.department || 'Quality Assurance',
-                    'G ID': u.qat_g_id || '-',
-                    'User Name': u.user_name || '-',
-                    'Full Name': u.name || '-',
-                    'Email': u.email || '-',
-                    'Contact': u.contact || '-',
-                    'NIC': u.nic || '-',
-                    'DOB': u.dob || '-',
-                    'O/L A': u.ol_a || 0,
-                    'O/L B': u.ol_b || 0,
-                    'O/L C': u.ol_c || 0,
-                    'O/L S': u.ol_s || 0,
-                    'O/L F': u.ol_f || 0,
-                    'A/L Stream & Results': u.al_details || '-',
-                    'Higher Education': u.higher_studies || '-',
-                    'Status': u.status || 'Active'
+            (qatRes.data || [])
+                .filter(u => isGeneralAdmin || (u.department || '').toLowerCase() === deptLower || scopedAdminGids.has(String(u.registered_via_admin || '').trim().toLowerCase()))
+                .forEach(u => {
+                    allRows.push({
+                        'Role': 'QAT',
+                        'Department': u.department || 'Quality Assurance',
+                        'G ID': u.qat_g_id || '-',
+                        'User Name': u.user_name || '-',
+                        'Full Name': u.name || '-',
+                        'Email': u.email || '-',
+                        'Contact': u.contact || '-',
+                        'NIC': u.nic || '-',
+                        'DOB': u.dob || '-',
+                        'O/L A': u.ol_a || 0,
+                        'O/L B': u.ol_b || 0,
+                        'O/L C': u.ol_c || 0,
+                        'O/L S': u.ol_s || 0,
+                        'O/L F': u.ol_f || 0,
+                        'A/L Stream & Results': u.al_details || '-',
+                        'Higher Education': u.higher_studies || '-',
+                        'Status': u.status || 'Active'
+                    });
                 });
-            });
 
             if (!allRows.length) return alert('No personnel records found to export.');
 
@@ -269,9 +279,6 @@
         }
     }
 
-    /* =========================================================================
-       COMPLETE FULL DATABASE BACKUP (JSON)
-       ========================================================================= */
     async function downloadFullBackup() {
         try {
             const [cRes, qRes, aRes, saRes, ccRes, logsRes] = await Promise.all([
@@ -283,14 +290,32 @@
                 supabaseClient.from('retake_audit_logs').select('*')
             ]);
 
+            const saList = (saRes.data || []).filter(u => isGeneralAdmin || (u.department || '').toLowerCase() === deptLower);
+            const admList = (aRes.data || []).filter(u => isGeneralAdmin || (u.department || 'Training').toLowerCase() === deptLower);
+            const admGids = new Set(admList.map(a => String(a.admin_g_id || '').trim().toLowerCase()));
+            const courseList = (cRes.data || []).filter(c =>
+                isGeneralAdmin || (c.department || '').toLowerCase() === deptLower || admGids.has(String(c.created_by || '').trim().toLowerCase())
+            );
+            const courseIds = new Set(courseList.map(c => String(c.id)));
+            const qatList = (qRes.data || []).filter(u =>
+                isGeneralAdmin || (u.department || '').toLowerCase() === deptLower || admGids.has(String(u.registered_via_admin || '').trim().toLowerCase())
+            );
+            const ccList = (ccRes.data || []).filter(r =>
+                isGeneralAdmin || courseIds.has(String(r.course_id)) || admGids.has(String(r.admin_g_id || '').trim().toLowerCase()) || (r.department || '').toLowerCase() === deptLower
+            );
+            const logsList = isGeneralAdmin
+                ? (logsRes.data || [])
+                : (logsRes.data || []).filter(l => (l.department || '').toLowerCase() === deptLower);
+
             const backupData = {
                 timestamp: new Date().toISOString(),
-                super_admin: saRes.data || [],
-                admins: aRes.data || [],
-                qats: qRes.data || [],
-                courses: cRes.data || [],
-                qat_completed_courses: ccRes.data || [],
-                retake_audit_logs: logsRes.data || []
+                scope: isGeneralAdmin ? 'ALL' : loggedDept,
+                super_admin: saList,
+                admins: admList,
+                qats: qatList,
+                courses: courseList,
+                qat_completed_courses: ccList,
+                retake_audit_logs: logsList
             };
 
             const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(backupData, null, 2));
@@ -308,6 +333,7 @@
     }
 
     async function restoreFullBackup(event) {
+        if (!isGeneralAdmin) return alert('අවසර නැත: General Admin පමණි.');
         const file = event.target.files[0];
         if (!file) return;
 
@@ -333,6 +359,7 @@
     }
 
     async function handleCSVImport() {
+        if (!isGeneralAdmin) return alert('අවසර නැත: General Admin පමණි.');
         const targetTable = document.getElementById('import-target').value;
         const fileInput = document.getElementById('csv-import-input');
         const file = fileInput.files[0];
