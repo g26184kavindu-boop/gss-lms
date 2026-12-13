@@ -36,21 +36,19 @@
     <p class="text-stone-500 text-sm"><span id="welcome-label"></span>, <span id="welcome-name" class="font-bold text-stone-800"></span> (Trainer)</p>
   </header>
 
-  <!-- Pending QAT Account Confirmation Requests -->
   <section id="pending-qats-section" class="hidden bg-amber-50 border-2 border-amber-300 rounded-2xl p-6 shadow-sm space-y-4">
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-amber-200 pb-3">
       <div>
         <h2 class="text-lg font-bold text-amber-950">QAT Account Confirmation Requests (<span id="pending-qats-count">0</span>)</h2>
         <p class="text-xs text-amber-800">පහත QAT වරුන් නව ගිණුම් සෑදීමට ඉල්ලා ඇත. ඔබ තහවුරු කරන තෙක් ඔවුන්ගේ ගිණුම් Pending තත්ත්වයේ පවතී.</p>
       </div>
-      <span id="pending-qats-pill" class="px-3 py-1 rounded-full text-xs font-bold bg-amber-200 text-amber-900 self-start sm:self-center">0 Pending</span>
+      <span id="pending-qats-badge" class="px-3 py-1 rounded-full text-xs font-bold bg-amber-200 text-amber-900">0 Pending</span>
     </div>
     <div id="pending-qats-list" class="space-y-3"></div>
   </section>
 
   <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6" id="cards"></div>
 
-  <!-- Course Status Section -->
   <section class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
     <div class="flex justify-between items-center mb-3">
       <div>
@@ -76,7 +74,6 @@
     </div>
   </section>
 
-  <!-- QAT Performance & Scores Section -->
   <section class="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-4">
     <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-3">
       <div>
@@ -126,19 +123,19 @@
   </section>
 </div>
 
-<!-- View Quiz Answers Modal (Wrong in Red, Correct in Green) -->
-<div id="answers-modal" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-[80] flex items-center justify-center p-4">
+<!-- Quiz Answers Review Modal -->
+<div id="answers-modal" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
   <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[88vh] flex flex-col shadow-2xl overflow-hidden">
-    <div class="px-6 py-4 border-b border-stone-100 flex justify-between items-start gap-4">
+    <div class="p-5 border-b border-gray-100 flex items-center justify-between gap-4">
       <div>
         <h3 id="ans-modal-title" class="text-lg font-bold text-stone-900">Quiz Answers Review</h3>
         <p id="ans-modal-sub" class="text-xs text-stone-500 mt-0.5"></p>
       </div>
-      <button onclick="closeAnswersModal()" class="text-stone-400 hover:text-stone-700 text-2xl font-bold leading-none">&times;</button>
+      <button onclick="closeAnswersModal()" class="w-8 h-8 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-600 font-bold text-lg flex items-center justify-center">&times;</button>
     </div>
-    <div id="ans-modal-body" class="p-6 overflow-y-auto custom-scroll space-y-4"></div>
-    <div class="px-6 py-3 border-t border-stone-100 bg-stone-50 flex justify-end">
-      <button onclick="closeAnswersModal()" class="px-4 py-2 bg-stone-200 hover:bg-stone-300 text-stone-800 rounded-xl text-xs font-semibold transition">Close</button>
+    <div id="ans-modal-body" class="p-5 overflow-y-auto custom-scroll flex-1 space-y-4"></div>
+    <div class="p-4 border-t border-gray-100 flex justify-end bg-gray-50">
+      <button onclick="closeAnswersModal()" class="px-5 py-2 bg-stone-800 hover:bg-stone-900 text-white text-xs font-semibold rounded-xl transition">Close</button>
     </div>
   </div>
 </div>
@@ -150,17 +147,14 @@
   const myDept = S?.user?.department || 'Training';
 
   let courses = [], qats = [], pendingQats = [], done = [], attempts = [];
-  let retakeLogs = new Set();
+  let retakeLogKeys = new Set();
 
   document.getElementById('welcome-label').textContent = LMS.t('welcome');
   document.getElementById('welcome-name').textContent = S?.name || 'Trainer';
-
   const deptBadge = document.getElementById('admin-dept-badge');
   if (deptBadge) deptBadge.textContent = `Department: ${myDept}`;
-
   const gidBadge = document.getElementById('admin-gid-badge');
   if (gidBadge && myGid) gidBadge.textContent = `• Trainer ID: ${myGid}`;
-
   LMS.renderSidebar();
 
   const pctOf = r => {
@@ -171,8 +165,36 @@
   const row = html => `<tr class="hover:bg-gray-50/50">${html}</tr>`;
   const empty = (n, m) => `<tr><td colspan="${n}" class="py-6 text-center text-stone-400 text-sm">${m}</td></tr>`;
 
-  function isRetakeRecord(r, attemptCount) {
-    return attemptCount > 1 || (!r.retake_allowed && retakeLogs.has(`${String(r.gid).trim()}::${String(r.course_id).trim()}`));
+  function parseAnswerMap(raw) {
+    if (!raw) return {};
+    let obj = raw;
+    if (typeof obj === 'string') {
+      try { obj = JSON.parse(obj); } catch (e) { return {}; }
+    }
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return {};
+    if (obj.answers && typeof obj.answers === 'object' && !Array.isArray(obj.answers)) {
+      return parseAnswerMap(obj.answers);
+    }
+    const out = {};
+    Object.entries(obj).forEach(([k, v]) => {
+      if (k === 'savedAt') return;
+      if (v != null && String(v).trim() !== '') out[k] = String(v).trim();
+    });
+    return out;
+  }
+
+  function resolveOptionKey(rawVal, options) {
+    const val = String(rawVal ?? '').trim();
+    if (!val) return '';
+    const upper = val.toUpperCase();
+    if (['A', 'B', 'C', 'D'].includes(upper)) return upper;
+    if (options) {
+      const low = val.toLowerCase();
+      for (const k of ['A', 'B', 'C', 'D']) {
+        if (options[k] != null && String(options[k]).trim().toLowerCase() === low) return k;
+      }
+    }
+    return upper;
   }
 
   async function load() {
@@ -181,21 +203,21 @@
         const r = await q;
         if (r.error) { console.warn(label, r.error.message); return []; }
         return r.data || [];
-      } catch (err) {
-        return [];
-      }
+      } catch (err) { return []; }
     };
 
     try {
-      // 1. Fetch courses and strictly filter to active courses created by THIS Trainer
       const allCourses = await get(db.from('courses').select('id, name, created_by, created_at, department'), 'courses');
       courses = allCourses.filter(c => String(c.created_by || '').trim().toLowerCase() === myGidLower);
-      const myCourseIds = courses.map(c => String(c.id)).filter(Boolean);
-      const myCourseById = new Map(courses.map(c => [String(c.id), c]));
 
-      // 2. Fetch completions ONLY for active courses owned by this trainer & verify course_name matches (blocks deleted courses like "Email etiquette")
+      const myCourseById = new Map(courses.map(c => [String(c.id), c]));
+      const myCourseIds = courses.map(c => String(c.id)).filter(Boolean);
+
       if (myCourseIds.length > 0 && myGid) {
-        const rawDone = await get(db.from('qat_completed_courses').select('*').in('course_id', myCourseIds), 'completed');
+        const rawDone = await get(
+          db.from('qat_completed_courses').select('*').in('course_id', myCourseIds),
+          'completed'
+        );
         done = rawDone.filter(d => {
           const courseObj = myCourseById.get(String(d.course_id));
           if (!courseObj) return false;
@@ -215,8 +237,8 @@
 
       pendingQats = allQatsData.filter(q => {
         if (String(q.status || '').toLowerCase() !== 'pending') return false;
-        const targetAdmin = String(q.registered_via_admin || '').trim().toLowerCase();
-        if (targetAdmin) return targetAdmin === myGidLower;
+        const target = String(q.registered_via_admin || '').trim().toLowerCase();
+        if (target) return target === myGidLower;
         return !q.department || String(q.department).toLowerCase() === String(myDept).toLowerCase();
       });
 
@@ -225,18 +247,18 @@
         (String(q.registered_via_admin || '').trim().toLowerCase() === myGidLower || completedQatGids.has(String(q.qat_g_id)))
       );
 
-      retakeLogs = new Set();
       if (myCourseIds.length > 0) {
-        const [aRes, rLogRes] = await Promise.all([
+        const [attRes, rLogRes] = await Promise.all([
           get(db.from('qat_quiz_attempts').select('gid, course_id, passed').in('course_id', myCourseIds), 'attempts'),
           get(db.from('retake_audit_logs').select('qat_gid, course_id').in('course_id', myCourseIds), 'retake_logs')
         ]);
-        attempts = aRes;
-        (rLogRes || []).forEach(l => {
-          if (l.qat_gid && l.course_id) retakeLogs.add(`${String(l.qat_gid).trim()}::${String(l.course_id).trim()}`);
-        });
+        attempts = attRes;
+        retakeLogKeys = new Set(
+          rLogRes.filter(l => l.qat_gid && l.course_id).map(l => `${String(l.qat_gid).trim()}::${String(l.course_id).trim()}`)
+        );
       } else {
         attempts = [];
+        retakeLogKeys = new Set();
       }
     } catch (e) {
       console.error('Data loading error:', e);
@@ -245,22 +267,17 @@
     }
   }
 
-  function renderPendingRequests() {
+  function renderPendingQats() {
     const sec = document.getElementById('pending-qats-section');
     const list = document.getElementById('pending-qats-list');
-    const cnt = document.getElementById('pending-qats-count');
-    const pill = document.getElementById('pending-qats-pill');
-    if (!sec || !list) return;
+    document.getElementById('pending-qats-count').textContent = pendingQats.length;
+    document.getElementById('pending-qats-badge').textContent = `${pendingQats.length} Pending`;
 
     if (!pendingQats.length) {
       sec.classList.add('hidden');
       return;
     }
-
     sec.classList.remove('hidden');
-    if (cnt) cnt.textContent = pendingQats.length;
-    if (pill) pill.textContent = `${pendingQats.length} Pending`;
-
     list.innerHTML = pendingQats.map(q => `
       <div class="bg-white border border-amber-200 rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-sm">
         <div class="space-y-1">
@@ -270,50 +287,43 @@
             <span>User: ${esc(q.user_name)}</span>
             <span>Email: ${esc(q.email)}</span>
             ${q.contact ? `<span>Tel: ${esc(q.contact)}</span>` : ''}
-            ${q.registered_via_course
-              ? `<span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 font-semibold border border-blue-200">Via Course Link: ${esc(q.registered_via_course)}</span>`
-              : `<span class="px-2 py-0.5 rounded-full bg-stone-100 text-stone-700 font-semibold">Direct Registration</span>`}
+            ${q.registered_via_course ? `<span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 font-semibold border border-blue-200">Via Course Link: ${esc(q.registered_via_course)}</span>` : ''}
           </div>
         </div>
         <div class="flex items-center gap-2 flex-shrink-0">
-          <button onclick="confirmQat('${esc(q.qat_g_id)}')" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-sm transition">✓ තහවුරු කරන්න (Confirm)</button>
-          <button onclick="rejectQat('${esc(q.qat_g_id)}', '${esc(q.name || q.qat_g_id)}')" class="px-4 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold rounded-xl transition">✕ ප්‍රතික්ෂේප කරන්න (Reject)</button>
+          <button onclick="confirmQatAccount('${esc(q.qat_g_id)}')" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-sm transition">✓ තහවුරු කරන්න (Confirm)</button>
+          <button onclick="rejectQatAccount('${esc(q.qat_g_id)}', '${esc(q.name || q.qat_g_id)}')" class="px-4 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold rounded-xl transition">✕ ප්‍රතික්ෂේප කරන්න (Reject)</button>
         </div>
       </div>
     `).join('');
   }
 
-  async function confirmQat(qatGid) {
+  async function confirmQatAccount(qatGid) {
     try {
-      const target = pendingQats.find(q => String(q.qat_g_id) === String(qatGid));
+      const q = pendingQats.find(x => String(x.qat_g_id) === String(qatGid));
       const { error } = await db.from('qats').update({
         status: 'Active',
-        registered_via_admin: target?.registered_via_admin || myGid,
-        department: target?.department || myDept
+        registered_via_admin: q?.registered_via_admin || myGid,
+        department: q?.department || myDept
       }).eq('qat_g_id', qatGid);
       if (error) throw error;
       alert(`QAT (${qatGid}) ගිණුම සාර්ථකව තහවුරු කරන ලදී!`);
       await load();
-    } catch (e) {
-      alert('Error confirming QAT: ' + e.message);
-    }
+    } catch (e) { alert('Error: ' + e.message); }
   }
 
-  async function rejectQat(qatGid, qatName) {
-    if (!confirm(`QAT ${qatName} (${qatGid}) ගේ ගිණුම් ඉල්ලීම ප්‍රතික්ෂේප කර ඉවත් කිරීමට ඔබට සහතිකද?`)) return;
+  async function rejectQatAccount(qatGid, qatName) {
+    if (!confirm(`QAT ${qatName} (${qatGid}) ගේ ගිණුම් ඉල්ලීම ප්‍රතික්ෂේප කර ඉවත් කරන්නද?`)) return;
     try {
       const { error } = await db.from('qats').delete().eq('qat_g_id', qatGid);
       if (error) throw error;
       alert(`QAT (${qatGid}) ඉල්ලීම ප්‍රතික්ෂේප කරන ලදී.`);
       await load();
-    } catch (e) {
-      alert('Error rejecting QAT: ' + e.message);
-    }
+    } catch (e) { alert('Error: ' + e.message); }
   }
 
   function render() {
-    renderPendingRequests();
-
+    renderPendingQats();
     const activeQats = qats.filter(q => !q.status || q.status.toLowerCase() === 'active');
     const scored = done.map(pctOf).filter(v => v !== null);
     const avg = scored.length ? Math.round(scored.reduce((a, b) => a + b, 0) / scored.length * 10) / 10 + '%' : '-';
@@ -322,31 +332,24 @@
       <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
         <p class="text-xs font-semibold uppercase tracking-wider text-stone-500">${label}</p>
         <h3 class="text-3xl font-extrabold ${color} mt-1">${val}</h3>
-      </div>
-    `;
+      </div>`;
 
-    const cardsEl = document.getElementById('cards');
-    if (cardsEl) {
-      cardsEl.innerHTML =
-        card('My Created Courses', courses.length, 'text-blue-600') +
-        card('My Enrolled QATs', activeQats.length, 'text-amber-600') +
-        card('Total Completions', done.length, 'text-emerald-600') +
-        card('Average Quiz Score', avg, 'text-purple-600');
-    }
+    document.getElementById('cards').innerHTML =
+      card('My Created Courses', courses.length, 'text-blue-600') +
+      card('My Enrolled QATs', activeQats.length, 'text-amber-600') +
+      card('Total Completions', done.length, 'text-emerald-600') +
+      card('Average Quiz Score', avg, 'text-purple-600');
 
-    const courseTbody = document.getElementById('course-tbody');
-    if (courseTbody) {
-      courseTbody.innerHTML = courses.length ? courses.map(c => {
-        const n = new Set(done.filter(d => String(d.course_id) === String(c.id)).map(d => d.gid)).size;
-        const createdDate = c.created_at ? new Date(c.created_at).toLocaleDateString() : '-';
-        return row(`
-          <td class="py-3 font-mono text-xs font-semibold text-blue-600">${esc(c.id)}</td>
-          <td class="py-3 font-medium text-stone-900">${esc(c.name)}</td>
-          <td class="py-3 text-xs text-stone-500">${esc(createdDate)}</td>
-          <td class="py-3">${badge(`${n} Completed`, n ? 'bg-emerald-50 text-emerald-600' : 'bg-gray-100 text-stone-500')}</td>
-        `);
-      }).join('') : empty(4, 'ඔබ තවමත් පාඨමාලා සාදා නැත. Add Course වෙත ගොස් නව Course එකක් සාදන්න.');
-    }
+    document.getElementById('course-tbody').innerHTML = courses.length ? courses.map(c => {
+      const n = new Set(done.filter(d => String(d.course_id) === String(c.id)).map(d => d.gid)).size;
+      const createdDate = c.created_at ? new Date(c.created_at).toLocaleDateString() : '-';
+      return row(`
+        <td class="py-3 font-mono text-xs font-semibold text-blue-600">${esc(c.id)}</td>
+        <td class="py-3 font-medium text-stone-900">${esc(c.name)}</td>
+        <td class="py-3 text-xs text-stone-500">${esc(createdDate)}</td>
+        <td class="py-3">${badge(`${n} Completed`, n ? 'bg-emerald-50 text-emerald-600' : 'bg-gray-100 text-stone-500')}</td>
+      `);
+    }).join('') : empty(4, 'ඔබ තවමත් පාඨමාලා සාදා නැත. Add Course වෙත ගොස් නව Course එකක් සාදන්න.');
 
     const fill = (id, label, vals) => {
       const el = document.getElementById(id);
@@ -356,35 +359,35 @@
         if (vals.includes(curVal)) el.value = curVal;
       }
     };
-
     fill('f-qat', 'All My QAT G IDs', [...new Set(qats.map(q => q.qat_g_id).filter(Boolean))]);
     fill('f-course', 'All My Course IDs', [...new Set(courses.map(c => c.id).filter(Boolean))]);
-
     renderPerf();
   }
 
-  function renderPerf() {
-    const fqEl = document.getElementById('f-qat');
-    const fcEl = document.getElementById('f-course');
-    const fq = fqEl ? fqEl.value.trim() : '';
-    const fc = fcEl ? fcEl.value.trim() : '';
+  function isRetakeRecord(r, attemptCount) {
+    const key = `${String(r.gid).trim()}::${String(r.course_id).trim()}`;
+    return attemptCount > 1 || (!r.retake_allowed && retakeLogKeys.has(key));
+  }
 
+  function renderPerf() {
+    const fq = document.getElementById('f-qat')?.value.trim() || '';
+    const fc = document.getElementById('f-course')?.value.trim() || '';
     const rows = done.filter(d => (!fq || String(d.gid) === fq) && (!fc || String(d.course_id) === fc));
     const perfTbody = document.getElementById('perf-tbody');
-    if (!perfTbody) return;
 
     perfTbody.innerHTML = rows.length ? rows.map(r => {
       const p = pctOf(r);
       const n = attempts.filter(a => String(a.gid) === String(r.gid) && String(a.course_id) === String(r.course_id)).length;
       const isRetake = isRetakeRecord(r, n);
-      const res = r.passed === true
-        ? badge('Passed', 'bg-emerald-50 text-emerald-600')
-        : r.passed === false
-          ? badge('Failed', 'bg-rose-50 text-rose-600')
-          : '-';
+      const res = r.retake_allowed
+        ? badge('Retake Pending', 'bg-amber-50 text-amber-700')
+        : r.passed === true
+          ? badge('Passed', 'bg-emerald-50 text-emerald-600')
+          : r.passed === false
+            ? badge('Failed', 'bg-rose-50 text-rose-600')
+            : '-';
 
-      const isRetakeActive = r.retake_allowed === true;
-      const retakeBtn = isRetakeActive
+      const retakeBtn = r.retake_allowed
         ? `<span class="px-2.5 py-1 text-xs font-semibold bg-emerald-50 text-emerald-700 rounded-lg border border-emerald-200">Retake Allowed</span>`
         : `<button onclick="grantRetakeByTrainer('${esc(r.id)}', '${esc(r.gid)}', '${esc(r.qat_name || 'QAT')}', '${esc(r.course_id)}', '${esc(r.course_name || '')}')" class="px-2.5 py-1 text-xs font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg transition">Allow Retake</button>`;
 
@@ -415,159 +418,129 @@
     }).join('') : empty(8, 'ඔබගේ පාඨමාලා සඳහා මෙතෙක් QAT ප්‍රතිඵල වාර්තා වී නොමැත.');
   }
 
-  /* View Answers Modal (Wrong in Red, Correct in Green) */
   async function openAnswersModal(recordId) {
-    const rec = done.find(d => String(d.id) === String(recordId));
-    if (!rec) return;
-
+    const r = done.find(x => String(x.id) === String(recordId));
+    if (!r) return;
     const modal = document.getElementById('answers-modal');
-    const title = document.getElementById('ans-modal-title');
-    const sub = document.getElementById('ans-modal-sub');
     const body = document.getElementById('ans-modal-body');
+    const isRetakePending = r.retake_allowed === true;
+    const isFailed = !isRetakePending && (r.passed === false || String(r.status || '').toLowerCase() === 'failed');
 
-    title.textContent = `${rec.course_id} — ${rec.course_name || 'Quiz Answers Review'}`;
-    sub.textContent = `QAT: ${rec.qat_name || 'QAT'} (${rec.gid}) • Score: ${rec.score ?? '-'} / ${rec.total_marks ?? '-'}`;
-    body.innerHTML = '<div class="py-8 text-center text-stone-400 text-sm">ප්‍රශ්න සහ පිළිතුරු පූරණය වෙමින් පවතී...</div>';
+    document.getElementById('ans-modal-title').textContent = `${r.course_id} — ${r.course_name || r.course_id}`;
+    document.getElementById('ans-modal-sub').innerHTML = `QAT: <b class="text-stone-700">${esc(r.qat_name || r.gid)}</b> (<span class="font-mono text-blue-600">${esc(r.gid)}</span>) • Score: <b>${esc(r.score ?? '-')} / ${esc(r.total_marks ?? '-')}</b> • <span class="${isRetakePending ? 'text-amber-600' : isFailed ? 'text-rose-600' : 'text-emerald-600'} font-semibold">${isRetakePending ? 'Retake Pending' : isFailed ? 'Failed' : 'Passed'}</span>`;
+    body.innerHTML = '<div class="py-10 text-center text-stone-400 text-sm">ප්‍රශ්න සහ පිළිතුරු පූරණය වෙමින් පවතී...</div>';
     modal.classList.remove('hidden');
 
     try {
-      const { data: courseRow } = await db.from('courses').select('final_quizzes').eq('id', rec.course_id).maybeSingle();
-      const questions = Array.isArray(courseRow?.final_quizzes) ? courseRow.final_quizzes : [];
+      const [cRes, ccRes, attRes] = await Promise.all([
+        db.from('courses').select('id, name, final_quizzes').eq('id', String(r.course_id)).maybeSingle(),
+        db.from('qat_completed_courses').select('*').eq('gid', String(r.gid)).eq('course_id', String(r.course_id)).maybeSingle(),
+        db.from('qat_quiz_attempts').select('*').eq('gid', String(r.gid)).eq('course_id', String(r.course_id)).order('id', { ascending: false })
+      ]);
 
-      let userAnswers = {};
-      try {
-        const raw = localStorage.getItem(`gss_quiz_answers_${rec.gid}_${rec.course_id}`)
-          || localStorage.getItem(`gss_quiz_answers_${rec.course_id}`);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (parsed && typeof parsed === 'object') userAnswers = parsed;
-        }
-      } catch (e) {}
-
-      if (Object.keys(userAnswers).length === 0) {
-        const { data: attRows } = await db.from('qat_quiz_attempts').select('*')
-          .eq('gid', rec.gid).eq('course_id', rec.course_id)
-          .order('created_at', { ascending: false }).limit(5);
-        for (const a of (attRows || [])) {
-          if (a && a.answers && typeof a.answers === 'object' && Object.keys(a.answers).length > 0) {
-            userAnswers = a.answers;
-            break;
-          }
+      const quizzes = Array.isArray(cRes.data?.final_quizzes) ? cRes.data.final_quizzes : [];
+      let userAnswers = parseAnswerMap(r.answers);
+      if (Object.keys(userAnswers).length === 0 && ccRes.data) {
+        userAnswers = parseAnswerMap(ccRes.data.answers ?? ccRes.data.user_answers ?? ccRes.data.selected_answers);
+      }
+      if (Object.keys(userAnswers).length === 0 && attRes.data?.length) {
+        for (const rowItem of attRes.data) {
+          const parsed = parseAnswerMap(rowItem.answers ?? rowItem.user_answers ?? rowItem.selected_answers);
+          if (Object.keys(parsed).length > 0) { userAnswers = parsed; break; }
         }
       }
+      if (Object.keys(userAnswers).length === 0) {
+        userAnswers = parseAnswerMap(localStorage.getItem(`gss_quiz_answers_${r.gid}_${r.course_id}`));
+      }
 
-      if (!questions.length) {
-        body.innerHTML = '<div class="p-6 bg-stone-50 rounded-xl border text-center text-sm text-stone-500">මෙම පාඨමාලාව සඳහා Quiz ප්‍රශ්න හමු නොවීය.</div>';
+      const normMap = new Map();
+      Object.entries(userAnswers).forEach(([k, v]) => normMap.set(String(k).trim().toLowerCase(), v));
+      const getPickRaw = (qText, idx) => {
+        if (userAnswers[qText] != null && String(userAnswers[qText]).trim() !== '') return String(userAnswers[qText]).trim();
+        const norm = normMap.get(String(qText || '').trim().toLowerCase());
+        if (norm) return norm;
+        return String(userAnswers[String(idx)] ?? userAnswers[`q_${idx}`] ?? '').trim();
+      };
+
+      const hasAns = Object.keys(userAnswers).length > 0;
+      if (!quizzes.length) {
+        body.innerHTML = '<div class="p-6 bg-stone-50 rounded-xl border text-center text-sm text-stone-500">Quiz ප්‍රශ්න හමු නොවීය.</div>';
         return;
       }
 
-      const hasPicked = Object.keys(userAnswers).length > 0;
-      let correctCnt = 0, wrongCnt = 0;
-      if (hasPicked) {
-        questions.forEach(q => {
-          const ck = String(q.answer || '').trim().toUpperCase();
-          const up = String(userAnswers[q.question] || '').trim().toUpperCase();
-          if (ck && up === ck) correctCnt++;
-          else if (ck) wrongCnt++;
-        });
-      }
+      let correctCount = 0, wrongCount = 0;
+      quizzes.forEach((q, idx) => {
+        const ck = resolveOptionKey(q.answer, q.options);
+        const up = resolveOptionKey(getPickRaw(q.question, idx), q.options);
+        if (hasAns && ck) { if (up === ck) correctCount++; else wrongCount++; }
+      });
 
-      const legend = `
+      body.innerHTML = `
         <div class="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-stone-50 border border-stone-200 text-xs">
           <div class="flex flex-wrap items-center gap-4">
-            <span class="inline-flex items-center gap-1.5 font-semibold text-emerald-700"><span class="w-3 h-3 rounded-full bg-emerald-500 inline-block"></span> නිවැරදි පිළිතුර (Correct Answer)</span>
-            <span class="inline-flex items-center gap-1.5 font-semibold text-rose-700"><span class="w-3 h-3 rounded-full bg-rose-500 inline-block"></span> වැරදුණු පිළිතුර (Wrong Answer)</span>
+            <span class="inline-flex items-center gap-1.5 font-semibold text-emerald-700"><span class="w-3 h-3 rounded-full bg-emerald-500 inline-block"></span>නිවැරදි පිළිතුර (Correct Answer)</span>
+            <span class="inline-flex items-center gap-1.5 font-semibold text-rose-700"><span class="w-3 h-3 rounded-full bg-rose-500 inline-block"></span>වැරදුණු පිළිතුර (Wrong Answer)</span>
           </div>
-          ${hasPicked ? `<div class="font-semibold text-stone-700"><span class="text-emerald-700">නිවැරදි: ${correctCnt}</span> <span class="mx-2 text-stone-300">|</span> <span class="text-rose-700">වැරදි: ${wrongCnt}</span></div>` : ''}
+          ${hasAns ? `<div class="font-semibold text-stone-700"><span class="text-emerald-700">නිවැරදි: ${correctCount}</span><span class="mx-2 text-stone-300">|</span><span class="text-rose-700">වැරදි: ${wrongCount}</span></div>` : ''}
         </div>
-        ${!hasPicked ? '<div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800">මෙම උත්සාහයේ තේරූ පිළිතුරු සටහන් වී නොමැති බැවින් නිවැරදි පිළිතුරු කොළ පැහැයෙන් පෙන්වයි.</div>' : ''}
-      `;
+        ${!hasAns ? '<div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800">මෙම උත්සාහයේ QAT තේරූ පිළිතුරු දත්ත ගබඩාවේ සටහන් වී නොමැති බැවින් නිවැරදි පිළිතුරු කොළ පැහැයෙන් පෙන්වයි.</div>' : ''}
+        ${quizzes.map((q, i) => {
+          const marks = Number(q.marks) > 0 ? Number(q.marks) : 1;
+          const ck = resolveOptionKey(q.answer, q.options);
+          const up = resolveOptionKey(getPickRaw(q.question, i), q.options);
+          const isOk = hasAns && up && ck && up === ck;
+          const isWrong = hasAns && up && ck && up !== ck;
+          const isSkip = hasAns && !up;
 
-      const cardsHtml = questions.map((q, idx) => {
-        const marks = Number(q.marks) > 0 ? Number(q.marks) : 1;
-        const ck = String(q.answer || '').trim().toUpperCase();
-        const up = String(userAnswers[q.question] || '').trim().toUpperCase();
-        const isCorrect = hasPicked && up && ck && up === ck;
-        const isWrong = hasPicked && up && ck && up !== ck;
-        const isSkipped = hasPicked && !up;
+          const cardCls = (isWrong || isSkip) ? 'bg-rose-50/30 border-rose-200' : isOk ? 'bg-emerald-50/30 border-emerald-200' : 'bg-stone-50 border-stone-200';
+          const statusChip = hasAns ? `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${isOk ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">${isOk ? '✓ නිවැරදියි' : isSkip ? '! පිළිතුරු දී නැත' : '✗ වැරදියි'}</span>` : '';
 
-        const cardBoxCls = (isWrong || isSkipped) ? 'bg-rose-50/30 border-rose-200' : isCorrect ? 'bg-emerald-50/30 border-emerald-200' : 'bg-stone-50 border-stone-200';
-        const statusPill = hasPicked
-          ? `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${isCorrect ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">${isCorrect ? '✓ නිවැරදියි' : isSkipped ? '! පිළිතුරු දී නැත' : '✗ වැරදියි'}</span>`
-          : '';
+          const optsHtml = ['A', 'B', 'C', 'D'].map(k => {
+            const txt = q.options?.[k];
+            if (txt == null || txt === '') return '';
+            let cls = 'bg-white border-stone-200 text-stone-700', tag = '';
+            if (k === ck) {
+              cls = 'bg-emerald-50 border-emerald-500 text-emerald-950 font-semibold ring-1 ring-emerald-400';
+              tag = `<span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-600 text-white whitespace-nowrap">${hasAns && k === up ? '✓ QAT තේරූ පිළිතුර (නිවැරදියි)' : '✓ නිවැරදි පිළිතුර'}</span>`;
+            } else if (hasAns && k === up && up !== ck) {
+              cls = 'bg-rose-50 border-rose-500 text-rose-950 font-semibold ring-1 ring-rose-400';
+              tag = '<span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-rose-600 text-white whitespace-nowrap">✗ QAT තේරූ පිළිතුර (වැරදියි)</span>';
+            }
+            return `<div class="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl border ${cls}"><span><b>${k})</b> ${esc(txt)}</span>${tag}</div>`;
+          }).join('');
 
-        const optsHtml = ['A', 'B', 'C', 'D'].map(k => {
-          const txt = q.options?.[k];
-          if (txt == null || txt === '') return '';
-          const isThisCorrect = k === ck;
-          const isThisUserWrong = hasPicked && k === up && up !== ck;
-          const isThisUserCorrect = hasPicked && k === up && up === ck;
-
-          let rowCls = 'bg-white border-stone-200 text-stone-700';
-          let badgeEl = '';
-          if (isThisCorrect) {
-            rowCls = 'bg-emerald-50 border-emerald-500 text-emerald-950 font-semibold ring-1 ring-emerald-400';
-            badgeEl = `<span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-600 text-white whitespace-nowrap">${isThisUserCorrect ? '✓ තේරූ පිළිතුර (නිවැරදියි)' : '✓ නිවැරදි පිළිතුර'}</span>`;
-          } else if (isThisUserWrong) {
-            rowCls = 'bg-rose-50 border-rose-500 text-rose-950 font-semibold ring-1 ring-rose-400';
-            badgeEl = `<span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-rose-600 text-white whitespace-nowrap">✗ තේරූ පිළිතුර (වැරදියි)</span>`;
-          }
-
-          return `<div class="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl border ${rowCls}"><span><b>${k})</b> ${esc(txt)}</span>${badgeEl}</div>`;
-        }).join('');
-
-        return `
-          <div class="p-5 rounded-2xl border space-y-3 ${cardBoxCls}">
+          return `<div class="p-5 rounded-2xl border space-y-3 ${cardCls}">
             <div class="flex flex-wrap justify-between items-start gap-2">
-              <h4 class="text-sm font-bold text-stone-900">Q${idx + 1}: ${esc(q.question)}</h4>
-              <div class="flex items-center gap-2">
-                ${statusPill}
-                <span class="text-xs font-semibold px-2 py-0.5 bg-blue-100 text-blue-700 rounded-md">${hasPicked ? (isCorrect ? marks : 0) : marks} / ${marks} mark(s)</span>
-              </div>
+              <h4 class="text-sm font-bold text-stone-900">Q${i + 1}: ${esc(q.question)}</h4>
+              <div class="flex items-center gap-2">${statusChip}<span class="text-xs font-semibold px-2 py-0.5 bg-blue-100 text-blue-700 rounded-md">${hasAns ? (isOk ? marks : 0) : marks} / ${marks} mark(s)</span></div>
             </div>
-            ${q.image_url ? `<div class="rounded-xl overflow-hidden border border-stone-200 bg-white flex items-center justify-center max-h-60"><img src="${esc(q.image_url)}" alt="Question" class="w-full h-full object-contain max-h-56 p-2"></div>` : ''}
+            ${q.image_url ? `<div class="rounded-xl overflow-hidden border border-stone-200 bg-white flex items-center justify-center max-h-60"><img src="${esc(q.image_url)}" class="w-full h-full object-contain max-h-56 p-2"></div>` : ''}
             <div class="space-y-2 text-sm">${optsHtml}</div>
-          </div>
-        `;
-      }).join('');
-
-      body.innerHTML = legend + cardsHtml;
-    } catch (e) {
-      body.innerHTML = `<div class="p-4 text-rose-600 text-sm">Error loading answers: ${esc(e.message)}</div>`;
+          </div>`;
+        }).join('')}`;
+    } catch (err) {
+      body.innerHTML = `<div class="p-6 bg-rose-50 border border-rose-200 rounded-xl text-center text-sm text-rose-700">${esc(err.message)}</div>`;
     }
   }
-
-  function closeAnswersModal() {
-    document.getElementById('answers-modal').classList.add('hidden');
-  }
+  function closeAnswersModal() { document.getElementById('answers-modal').classList.add('hidden'); }
 
   async function grantRetakeByTrainer(recordId, qatGid, qatName, courseId, courseName) {
     if (!confirm(`QAT (${qatName} - ${qatGid}) හට මෙම Course (${courseId}) එක නැවත (Retake) කිරීමට අවසර ලබාදීමට ඔබට සහතිකද?\n\nමෙම ක්‍රියාව General Admin ගේ Audit වාර්තාවට සටහන් වේ.`)) return;
-
     try {
       const { error: updErr } = await db.from('qat_completed_courses').update({ retake_allowed: true, passed: false }).eq('id', recordId);
       if (updErr) throw updErr;
-
       await db.from('retake_audit_logs').insert([{
-        super_admin_gid: myGid,
-        super_admin_name: `${S.name || 'Trainer'} (Trainer)`,
-        department: myDept,
-        qat_gid: qatGid,
-        qat_name: qatName,
-        course_id: courseId,
-        course_name: courseName
+        super_admin_gid: myGid, super_admin_name: `${S.name || 'Trainer'} (Trainer)`, department: myDept,
+        qat_gid: qatGid, qat_name: qatName, course_id: courseId, course_name: courseName
       }]);
-
       alert(`QAT (${qatGid}) ට Course එක නැවත කිරීමට සාර්ථකව අවසර ලබා දුන්නා! General Admin හට මෙය සටහන් විය.`);
       await load();
-    } catch (e) {
-      alert('Error: ' + e.message);
-    }
+    } catch (e) { alert('Error: ' + e.message); }
   }
 
   function resetFilters() {
-    const fqEl = document.getElementById('f-qat'); if (fqEl) fqEl.value = '';
-    const fcEl = document.getElementById('f-course'); if (fcEl) fcEl.value = '';
+    document.getElementById('f-qat').value = '';
+    document.getElementById('f-course').value = '';
     renderPerf();
   }
 
@@ -584,24 +557,18 @@
         'Attempt': isRetake ? `Retake (${n || 2})` : 'Initial',
         'Score': r.score != null ? `${r.score} / ${r.total_marks}` : '-',
         'Percentage (%)': pctOf(r) !== null ? `${pctOf(r)}%` : '-',
-        'Result': r.passed ? 'Passed' : 'Failed',
+        'Result': r.retake_allowed ? 'Retake Pending' : (r.passed === false ? 'Failed' : 'Passed'),
         'Completed Date': r.complete_date || '-'
       };
     });
-
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'My_QAT_Scores');
     XLSX.writeFile(wb, `Trainer_${myGid}_QAT_Scores.xlsx`);
   }
 
-  const fqEl = document.getElementById('f-qat');
-  if (fqEl) fqEl.addEventListener('change', renderPerf);
-
-  const fcEl = document.getElementById('f-course');
-  if (fcEl) fcEl.addEventListener('change', renderPerf);
-
+  document.getElementById('f-qat')?.addEventListener('change', renderPerf);
+  document.getElementById('f-course')?.addEventListener('change', renderPerf);
   load();
-  setInterval(load, 8000);
 </script>
 </body>
 </html>
