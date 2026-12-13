@@ -10,6 +10,7 @@
     <!-- 2. Core App Logic -->
     <script src="lms-core.js"></script>
     <script src="lms-auth.js"></script>
+    <script>LMS.guard(['admin', 'super_admin']);</script>
     <script src="drive-upload.js"></script>
     <style>
         .custom-scroll::-webkit-scrollbar{width:5px}
@@ -168,7 +169,6 @@
     const supabaseClient = window.LMS.db;
     LMS.renderSidebar();
 
-    // 👈 IMPORTANT FIX: esc helper function defined first to prevent ReferenceError!
     const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const round2 = n => Math.round(n * 100) / 100;
 
@@ -248,12 +248,11 @@
         updateMarksSummary();
     }
 
-    /* Robust Add Question Function (Fully Functional) */
     function addFinalQuizQuestionRow(data = null) {
         if (!finalQuizContainer) return;
         const div = document.createElement('div');
         div.className = 'p-5 border border-stone-200 rounded-xl bg-white space-y-3.5 final-quiz-item relative shadow-sm';
-        
+
         const qVal = data?.question || '';
         const optA = data?.options?.A || '';
         const optB = data?.options?.B || '';
@@ -268,7 +267,7 @@
             <label class="block text-xs font-bold uppercase text-blue-600">Question <span class="final-q-number"></span></label>
             <button type="button" class="remove-q text-rose-500 hover:text-rose-700 text-xs font-semibold">Remove</button>
         </div>
-        
+
         <div>
             <label class="block text-xs font-semibold text-stone-700 mb-1">Question Text <span class="text-rose-500">*</span></label>
             <input type="text" value="${esc(qVal)}" placeholder="Enter question text..." class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500 final-quiz-q">
@@ -292,7 +291,7 @@
             <input type="text" value="${esc(optC)}" placeholder="Option C" class="px-3 py-1.5 text-xs border border-gray-200 rounded-lg final-quiz-opt-c">
             <input type="text" value="${esc(optD)}" placeholder="Option D" class="px-3 py-1.5 text-xs border border-gray-200 rounded-lg final-quiz-opt-d">
         </div>
-        
+
         <div class="flex gap-3 items-end pt-1">
             <div class="flex-1">
                 <label class="block text-[11px] font-semibold text-stone-600 uppercase mb-1">Correct Answer:</label>
@@ -339,16 +338,13 @@
 
         div.querySelector('.remove-q').addEventListener('click', () => { div.remove(); updateFinalQuizNumbers(); });
         div.querySelector('.final-quiz-marks').addEventListener('input', updateMarksSummary);
-        
+
         finalQuizContainer.appendChild(div);
         updateFinalQuizNumbers();
     }
 
-    // Attach Click Handler to + Add Question Button
     const addQBtn = document.getElementById('add-final-quiz-btn');
-    if (addQBtn) {
-        addQBtn.addEventListener('click', () => addFinalQuizQuestionRow());
-    }
+    if (addQBtn) addQBtn.addEventListener('click', () => addFinalQuizQuestionRow());
 
     const applyMarksBtn = document.getElementById('apply-marks-btn');
     if (applyMarksBtn) {
@@ -368,21 +364,27 @@
         });
     }
 
-    /* Auto Generate Next Course ID */
+    /* Auto Generate Next Course ID (checks both active courses & completed history so deleted IDs are NEVER reused) */
     async function generateNextCourseId() {
         const input = document.getElementById('course-id');
         if (!input) return;
-        input.value = '0001'; // Safe default
+        input.value = '0001';
 
         try {
-            const { data, error } = await supabaseClient.from('courses').select('id');
-            if (!error && data && data.length > 0) {
-                const numericIds = data.map(c => parseInt(c.id, 10)).filter(n => !isNaN(n));
+            const [cRes, ccRes] = await Promise.all([
+                supabaseClient.from('courses').select('id'),
+                supabaseClient.from('qat_completed_courses').select('course_id')
+            ]);
+            const allIds = [
+                ...(cRes.data || []).map(c => c.id),
+                ...(ccRes.data || []).map(c => c.course_id)
+            ];
+            if (allIds.length > 0) {
+                const numericIds = allIds.map(id => parseInt(String(id), 10)).filter(n => !isNaN(n));
                 if (numericIds.length > 0) {
-                    const maxId = Math.max(...numericIds);
-                    input.value = String(maxId + 1).padStart(4, '0');
+                    input.value = String(Math.max(...numericIds) + 1).padStart(4, '0');
                 } else {
-                    input.value = String(data.length + 1).padStart(4, '0');
+                    input.value = String(allIds.length + 1).padStart(4, '0');
                 }
             }
         } catch (err) {
@@ -393,8 +395,12 @@
 
     /* Page Initialization */
     async function initCoursePage() {
+        const s = LMS.getSession();
+        const myGidLower = String(s?.gid || s?.user?.admin_g_id || '').trim().toLowerCase();
+        const myDept = s?.user?.department || 'General';
+        const isGeneralAdmin = s?.role === 'super_admin' && (!myDept || myDept === 'General' || myDept === 'All');
+
         if (editId) {
-            // EDIT MODE
             document.getElementById('page-title').textContent = "Update Course";
             document.getElementById('page-sub').textContent = `Editing existing course (${editId}). Modify details and click Update.`;
             document.getElementById('submit-btn').textContent = "Update Course";
@@ -405,12 +411,27 @@
                 const { data, error } = await supabaseClient.from('courses').select('*').eq('id', editId).single();
                 if (error || !data) return alert('Failed to load course details for editing.');
 
+                // Strict Trainer / Department Head isolation check
+                if (s?.role === 'admin') {
+                    if (String(data.created_by || '').trim().toLowerCase() !== myGidLower) {
+                        alert('අවසර නැත: ඔබට සංස්කරණය කළ හැක්කේ ඔබගේම පාඨමාලා පමණි.');
+                        window.location.href = 'course-view.html';
+                        return;
+                    }
+                } else if (s?.role === 'super_admin' && !isGeneralAdmin) {
+                    if ((data.department || 'Training').toLowerCase() !== String(myDept).toLowerCase()) {
+                        alert(`අවසර නැත: මෙම පාඨමාලාව ${myDept} Department එකට අයත් නොවේ.`);
+                        window.location.href = 'course-view.html';
+                        return;
+                    }
+                }
+
                 existingCourseData = data;
 
                 document.getElementById('course-category').value = data.category || 'New';
                 document.getElementById('course-name').value = data.name || '';
                 document.getElementById('lesson-title').value = data.lesson || '';
-                
+
                 const fmt = (data.format || 'ALL').toLowerCase();
                 if (formatDropdown) {
                     formatDropdown.value = fmt;
@@ -437,7 +458,6 @@
                     document.getElementById('pdf-req')?.classList.add('hidden');
                 }
 
-                // Populate Pause Points
                 const vQs = Array.isArray(data.video_questions) ? data.video_questions : [];
                 document.querySelectorAll('.pause-block').forEach((block, pi) => {
                     const cp = vQs[pi];
@@ -457,7 +477,6 @@
                     }
                 });
 
-                // Populate Quizzes
                 finalQuizContainer.innerHTML = '';
                 const fQs = Array.isArray(data.final_quizzes) ? data.final_quizzes : [];
                 if (fQs.length) {
@@ -470,9 +489,8 @@
                 console.error('Error loading edit course:', err);
             }
         } else {
-            // NEW COURSE MODE
             finalQuizContainer.innerHTML = '';
-            addFinalQuizQuestionRow(); // Add first question row
+            addFinalQuizQuestionRow();
             await generateNextCourseId();
         }
     }
@@ -500,9 +518,9 @@
         const isEditing = !!document.getElementById('edit-mode-id').value;
         const targetCourseId = document.getElementById('course-id').value.trim();
 
-        const resetBtn = () => { 
-            submitBtn.disabled = false; 
-            submitBtn.innerText = isEditing ? 'Update Course' : 'Submit Course'; 
+        const resetBtn = () => {
+            submitBtn.disabled = false;
+            submitBtn.innerText = isEditing ? 'Update Course' : 'Submit Course';
         };
 
         const currentFormat = formatDropdown.value;
@@ -512,7 +530,6 @@
         const pdfFile = document.getElementById('pdf-file-input').files[0];
         const quizTimeLimit = parseInt(document.getElementById('quiz-time-limit').value) || 15;
 
-        // Validation
         const quizDomItems = finalQuizContainer.querySelectorAll('.final-quiz-item');
         if (!quizDomItems.length) return alert('අවම වශයෙන් quiz ප්‍රශ්නයක් එකක්වත් එකතු කරන්න.');
 
@@ -570,7 +587,6 @@
                 if (!upErr) pdf_url = supabaseClient.storage.from('course-pdfs').getPublicUrl(fileName).data.publicUrl;
             }
 
-            // Quiz images processing
             submitBtn.innerText = 'Processing Quiz Images...';
             const finalQuizzes = [];
             for (let i = 0; i < quizDomItems.length; i++) {
