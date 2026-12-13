@@ -45,58 +45,43 @@
     <h1 id="title" class="text-2xl font-bold text-stone-900">Loading Course...</h1>
     <p id="sub" class="text-stone-600 text-sm mt-1 mb-6"></p>
 
-    <!-- Access Denied Notice -->
-    <div id="access-denied-box" class="hidden p-6 bg-rose-50 border border-rose-200 rounded-2xl text-center space-y-3">
-        <div class="w-12 h-12 bg-rose-100 text-rose-700 rounded-full flex items-center justify-center mx-auto text-xl font-bold">⛔</div>
-        <h3 class="text-lg font-bold text-stone-900">අවසර නැත (Access Denied)</h3>
-        <p id="access-denied-msg" class="text-xs text-stone-600 max-w-md mx-auto"></p>
-        <div class="pt-3">
-            <a href="course-view.html" class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl text-xs transition">Back to Courses</a>
-        </div>
-    </div>
-
-    <!-- Retake Block Notice -->
     <div id="retake-blocked-box" class="hidden p-6 bg-amber-50 border border-amber-200 rounded-2xl text-center space-y-3">
-        <div class="w-12 h-12 bg-amber-100 text-amber-700 rounded-full flex items-center justify-center mx-auto text-xl font-bold">🔒</div>
+        <div id="retake-blocked-icon" class="w-12 h-12 bg-amber-100 text-amber-700 rounded-full flex items-center justify-center mx-auto text-xl font-bold">🔒</div>
         <h3 class="text-lg font-bold text-stone-900">පාඨමාලාව දැනටමත් අවසන් කර ඇත (Course Completed / Attempted)</h3>
         <p id="retake-blocked-msg" class="text-xs text-stone-600 max-w-md mx-auto"></p>
         <div class="pt-3 flex flex-wrap justify-center gap-3">
-            <button id="open-review-btn" type="button" class="hidden px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl text-xs transition shadow-sm">
+            <button id="open-review-btn" class="hidden px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl text-xs transition shadow-sm">
                 📖 Review Video / PDF (Quiz නොමැතිව නරඹන්න)
             </button>
             <a href="qat-dashboard.html" class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl text-xs transition">Go to Dashboard</a>
         </div>
     </div>
 
-    <!-- Free Review Mode (For Passed Courses) -->
     <div id="review-mode-box" class="hidden space-y-5">
         <div class="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 font-medium">
             📖 <b>Review Mode:</b> ඔබ මෙම පාඨමාලාව සමත් වී ඇති බැවින් නැවත මතක් කර ගැනීම සඳහා Video සහ PDF නිදහසේ නැරඹිය හැක (Video Quizzes හෝ Final Quiz නොපැමිණේ).
         </div>
         <div id="review-tabs" class="hidden flex gap-2 border-b border-gray-200 pb-3">
-            <button id="rev-tab-video" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white shadow-sm">🎬 Video</button>
-            <button id="rev-tab-pdf" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold bg-stone-100 text-stone-700 hover:bg-stone-200">📄 PDF Document</button>
+            <button type="button" id="rev-tab-video" class="px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white shadow-sm transition">🎬 Video</button>
+            <button type="button" id="rev-tab-pdf" class="px-4 py-2 rounded-xl text-xs font-semibold bg-stone-100 text-stone-700 hover:bg-stone-200 transition">📄 PDF Document</button>
         </div>
-        <div id="review-video-wrap" class="hidden relative bg-black rounded-2xl overflow-hidden aspect-video shadow-2xl"></div>
-        <div id="review-pdf-wrap" class="hidden w-full h-[75vh] bg-white border border-gray-200 rounded-xl overflow-hidden flex items-center justify-center text-stone-400 text-sm shadow-sm"></div>
+        <div id="review-video-container" class="hidden relative bg-black rounded-2xl overflow-hidden aspect-video shadow-2xl"></div>
+        <div id="review-pdf-container" class="hidden w-full h-[75vh] bg-white border border-gray-200 rounded-xl overflow-hidden flex items-center justify-center text-stone-400 text-sm shadow-sm"></div>
         <div class="border-t pt-5 mt-6 flex justify-between items-center">
-            <button id="rev-back-btn" type="button" class="py-2.5 px-5 bg-stone-100 hover:bg-stone-200 text-stone-700 font-semibold rounded-xl text-sm transition">&larr; Back</button>
+            <button type="button" id="review-back-btn" class="py-2.5 px-5 bg-stone-100 hover:bg-stone-200 text-stone-700 font-semibold rounded-xl text-sm transition">&larr; Back</button>
             <a href="qat-dashboard.html" class="py-2.5 px-6 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl text-sm transition shadow-sm">Go to Dashboard</a>
         </div>
     </div>
 
-    <!-- Active Retake Notice -->
     <div id="retake-active-box" class="hidden p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 font-semibold mb-4">
         ⚠️ Retake Mode Active: ඔබගේ Trainer හෝ Department Head විසින් මෙම පාඨමාලාව නැවත හැදෑරීමට විශේෂ අවසරයක් ලබා දී ඇත.
     </div>
 
-    <!-- Step 1: Details -->
     <div id="step-details" class="hidden space-y-4">
         <div id="details-info" class="p-5 bg-stone-50 rounded-xl border border-stone-200 text-sm text-stone-700 space-y-2"></div>
         <p id="preview-note" class="hidden text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-3 font-medium">Preview Mode: Admin / Super Admin ගේ ලකුණු සටහන් නොවේ.</p>
     </div>
 
-    <!-- Step 2: Video Player -->
     <div id="step-video" class="hidden space-y-4">
         <div id="video-wrapper" class="relative bg-black rounded-2xl overflow-hidden aspect-video shadow-2xl">
             <div id="video-box" class="w-full h-full"></div>
@@ -110,13 +95,11 @@
         </div>
     </div>
 
-    <!-- Step 3: PDF Document -->
     <div id="step-pdf" class="hidden space-y-3">
         <p class="text-sm text-stone-700 font-semibold">මෙම පාඨමාලාවට අදාළ ලේඛනය (PDF) කියවන්න:</p>
         <div id="pdf-box" class="w-full h-[75vh] bg-white border border-gray-200 rounded-xl overflow-hidden flex items-center justify-center text-stone-400 text-sm shadow-sm"></div>
     </div>
 
-    <!-- Step 4: Final Quiz -->
     <div id="step-final-quiz" class="hidden space-y-6">
         <div class="border-b pb-3 flex justify-between items-center">
             <div>
@@ -128,10 +111,8 @@
         <div id="final-quiz-container" class="space-y-6"></div>
     </div>
 
-    <!-- Step 5: Result -->
     <div id="step-result" class="hidden text-center py-8 space-y-4"></div>
 
-    <!-- Navigation Bar -->
     <div id="nav" class="border-t pt-5 mt-8 flex justify-between items-center">
         <button id="back-btn" class="py-2.5 px-5 bg-stone-100 hover:bg-stone-200 text-stone-700 font-semibold rounded-xl text-sm transition">&larr; Back</button>
         <button id="next-btn" class="py-2.5 px-6 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl text-sm transition shadow-sm">Next &rarr;</button>
@@ -157,6 +138,7 @@
     let videoEnded = false;
     let checkpoints = [];
     let cpQuestionIndices = { 0: 0, 1: 0, 2: 0 };
+
     let timerInterval = null;
     let timeLeftSeconds = 0;
     let isQuizActive = false;
@@ -233,65 +215,66 @@
     }
 
     document.getElementById('back-btn').addEventListener('click', () => { if (idx > 0) { idx--; show(); } });
-
     document.getElementById('next-btn').addEventListener('click', () => {
-        if (steps[idx] === 'video' && !videoEnded) {
-            return alert('වීඩියෝව සම්පූර්ණයෙන්ම නරඹා අවසන් කළ යුතුය.');
-        }
+        if (steps[idx] === 'video' && !videoEnded) return alert('වීඩියෝව සම්පූර්ණයෙන්ම නරඹා අවසන් කළ යුතුය.');
         if (steps[idx] === 'final-quiz') return submitQuiz(false);
         idx++; show();
     });
 
-    function openReviewMode(data) {
-        const f = (data.format || 'ALL').toUpperCase();
+    function openFreeReview(data) {
+        const fmt = (data.format || 'ALL').toUpperCase();
         const driveId = getDriveId(data.drive_file_id) || getDriveId(data.video_url);
-        const pdf = data.pdf_file || data.pdf_url;
-        const hasVid = f !== 'PDF' && Boolean(driveId || data.video_url);
-        const hasPdf = f !== 'VIDEO' && Boolean(pdf);
+        const pdfSrc = data.pdf_file || data.pdf_url;
+        const hasVid = fmt !== 'PDF' && Boolean(driveId || data.video_url);
+        const hasPdf = fmt !== 'VIDEO' && Boolean(pdfSrc);
 
-        document.getElementById('retake-blocked-box').classList.add('hidden');
-        document.getElementById('nav').classList.add('hidden');
-        document.getElementById('review-mode-box').classList.remove('hidden');
-        document.getElementById('title').textContent = data.name || 'Course Review';
-        document.getElementById('sub').textContent = data.lesson ? `Lesson: ${data.lesson}` : '';
-        document.getElementById('progress').textContent = 'Free Review (No Quiz)';
-
-        const vidWrap = document.getElementById('review-video-wrap');
-        const pdfWrap = document.getElementById('review-pdf-wrap');
-        if (hasVid) {
-            vidWrap.innerHTML = driveId
-                ? `<iframe src="https://drive.google.com/file/d/${driveId}/preview" class="w-full h-full rounded-2xl" allow="autoplay; fullscreen" allowfullscreen frameborder="0"></iframe>`
-                : `<video controls playsinline src="${esc(data.video_url)}" class="w-full h-full rounded-2xl object-contain"></video>`;
-        }
-        if (hasPdf) {
-            pdfWrap.innerHTML = `<iframe src="${esc(pdf)}#toolbar=0&navpanes=0" class="w-full h-full" frameborder="0"></iframe>`;
-        }
-
+        const vidBox = document.getElementById('review-video-container');
+        const pdfBox = document.getElementById('review-pdf-container');
         const tabs = document.getElementById('review-tabs');
-        const tVid = document.getElementById('rev-tab-video');
-        const tPdf = document.getElementById('rev-tab-pdf');
-        const setTab = tab => {
-            vidWrap.classList.toggle('hidden', tab !== 'video' || !hasVid);
-            pdfWrap.classList.toggle('hidden', tab !== 'pdf' || !hasPdf);
-            tVid.className = tab === 'video'
-                ? 'px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white shadow-sm'
-                : 'px-4 py-2 rounded-xl text-xs font-semibold bg-stone-100 text-stone-700 hover:bg-stone-200';
-            tPdf.className = tab === 'pdf'
-                ? 'px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white shadow-sm'
-                : 'px-4 py-2 rounded-xl text-xs font-semibold bg-stone-100 text-stone-700 hover:bg-stone-200';
-        };
+        const tabVid = document.getElementById('rev-tab-video');
+        const tabPdf = document.getElementById('rev-tab-pdf');
+
+        vidBox.innerHTML = driveId
+            ? `<iframe src="https://drive.google.com/file/d/${driveId}/preview" class="w-full h-full rounded-2xl" allow="autoplay; fullscreen" allowfullscreen frameborder="0"></iframe>`
+            : data.video_url
+                ? `<video controls playsinline src="${esc(data.video_url)}" class="w-full h-full rounded-2xl object-contain"></video>`
+                : '';
+
+        pdfBox.innerHTML = pdfSrc
+            ? `<iframe src="${esc(pdfSrc)}#toolbar=0&navpanes=0" class="w-full h-full" frameborder="0"></iframe>`
+            : '<p class="text-stone-400">PDF ලේඛනයක් අමුණා නැත.</p>';
+
+        function showTab(tab) {
+            vidBox.classList.toggle('hidden', tab !== 'video');
+            pdfBox.classList.toggle('hidden', tab !== 'pdf');
+            tabVid.className = tab === 'video'
+                ? 'px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white shadow-sm transition'
+                : 'px-4 py-2 rounded-xl text-xs font-semibold bg-stone-100 text-stone-700 hover:bg-stone-200 transition';
+            tabPdf.className = tab === 'pdf'
+                ? 'px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white shadow-sm transition'
+                : 'px-4 py-2 rounded-xl text-xs font-semibold bg-stone-100 text-stone-700 hover:bg-stone-200 transition';
+        }
+
         if (hasVid && hasPdf) {
             tabs.classList.remove('hidden');
-            tVid.onclick = () => setTab('video');
-            tPdf.onclick = () => setTab('pdf');
+            tabVid.onclick = () => showTab('video');
+            tabPdf.onclick = () => showTab('pdf');
+            showTab('video');
+        } else {
+            tabs.classList.add('hidden');
+            showTab(hasVid ? 'video' : 'pdf');
         }
-        setTab(hasVid ? 'video' : 'pdf');
 
-        document.getElementById('rev-back-btn').onclick = () => {
-            document.getElementById('review-mode-box').classList.add('hidden');
-            document.getElementById('retake-blocked-box').classList.remove('hidden');
-        };
+        document.getElementById('retake-blocked-box').classList.add('hidden');
+        document.getElementById('review-mode-box').classList.remove('hidden');
+        document.getElementById('badge').textContent = `Review Mode | ${deptFromUrl || data.department || 'Training'} Dept`;
+        document.getElementById('progress').textContent = 'Free Review (No Quiz)';
     }
+
+    document.getElementById('review-back-btn').addEventListener('click', () => {
+        document.getElementById('review-mode-box').classList.add('hidden');
+        document.getElementById('retake-blocked-box').classList.remove('hidden');
+    });
 
     async function loadCourse() {
         if (!courseId) { document.getElementById('title').textContent = 'Course ID not found!'; return; }
@@ -315,57 +298,47 @@
         }
 
         const { data, error } = await supabaseClient.from('courses').select('*').eq('id', courseId).maybeSingle();
-        if (error || !data) { document.getElementById('title').textContent = 'Failed to load course details.'; return; }
-
-        // Strict Access Isolation for Trainers & Department Heads
-        if (session.role === 'admin') {
-            if (String(data.created_by || '').trim().toLowerCase() !== String(session.gid || '').trim().toLowerCase()) {
-                document.getElementById('title').textContent = 'Access Denied';
-                document.getElementById('access-denied-msg').textContent = 'අවසර නැත: ඔබට නැරඹිය හැක්කේ ඔබ විසින් නිර්මාණය කළ පාඨමාලා පමණි.';
-                document.getElementById('access-denied-box').classList.remove('hidden');
+        if (error || !data) {
+            if (blockedRec) {
+                document.getElementById('title').textContent = blockedRec.course_name || 'Course Completed';
+                document.getElementById('retake-blocked-msg').innerHTML = `ඔබ <b>${esc(blockedRec.complete_date || 'මීට පෙර')}</b> දින ලකුණු <b>${esc(blockedRec.score || 0)} / ${esc(blockedRec.total_marks || 0)}</b> ක් ලබාගෙන ඇත.`;
+                document.getElementById('retake-blocked-box').classList.remove('hidden');
                 document.getElementById('nav').classList.add('hidden');
                 return;
             }
-        } else if (session.role === 'super_admin') {
-            const dept = session.user?.department;
-            const isGeneral = !dept || dept === 'General' || dept === 'All';
-            if (!isGeneral) {
-                const { data: deptAdmins } = await supabaseClient.from('admins').select('admin_g_id, department');
-                const deptTrainerGids = new Set(
-                    (deptAdmins || [])
-                        .filter(a => (a.department || 'Training').toLowerCase() === dept.toLowerCase())
-                        .map(a => String(a.admin_g_id || '').trim().toLowerCase())
-                );
-                const matchesDept = (data.department || '').toLowerCase() === dept.toLowerCase() ||
-                    deptTrainerGids.has(String(data.created_by || '').trim().toLowerCase());
-                if (!matchesDept) {
-                    document.getElementById('title').textContent = 'Access Denied';
-                    document.getElementById('access-denied-msg').textContent = `අවසර නැත: මෙම පාඨමාලාව ${dept} Department එකට අයත් නොවේ.`;
-                    document.getElementById('access-denied-box').classList.remove('hidden');
-                    document.getElementById('nav').classList.add('hidden');
-                    return;
-                }
+            document.getElementById('title').textContent = 'Failed to load course details.';
+            return;
+        }
+
+        if (session.role === 'admin' && String(data.created_by || '').trim().toLowerCase() !== String(session.gid || '').trim().toLowerCase()) {
+            alert('අවසර නැත: ඔබට නැරඹිය හැක්කේ ඔබ විසින් නිර්මාණය කළ පාඨමාලා පමණි.');
+            return location.replace('course-view.html');
+        }
+        if (session.role === 'super_admin') {
+            const d = session.user?.department || 'General';
+            if (d !== 'General' && d !== 'All' && (data.department || 'Training').toLowerCase() !== d.toLowerCase()) {
+                alert(`අවසර නැත: මෙම පාඨමාලාව ${d} Department එකට අයත් නොවේ.`);
+                return location.replace('course-view.html');
             }
         }
 
         course = data;
+        document.getElementById('title').textContent = data.name || 'Unnamed Course';
+        document.getElementById('sub').textContent = data.lesson ? `Lesson: ${data.lesson}` : '';
 
         if (blockedRec) {
-            const f = (data.format || 'ALL').toUpperCase();
-            const hasVid = f !== 'PDF' && Boolean(getDriveId(data.drive_file_id) || getDriveId(data.video_url) || data.video_url);
-            const hasPdf = f !== 'VIDEO' && Boolean(data.pdf_file || data.pdf_url);
-            const statusText = blockedRec.passed !== false ? 'සාර්ථකව සමත් වී ඇත (Passed)' : 'අසමත් වී ඇත (Failed)';
-
-            document.getElementById('title').textContent = blockedRec.course_name || data.name || 'Course Completed';
+            const isPassed = blockedRec.passed !== false;
+            const statusText = isPassed ? 'සාර්ථකව සමත් වී ඇත (Passed)' : 'අසමත් වී ඇත (Failed)';
+            document.getElementById('retake-blocked-icon').textContent = isPassed ? '✓' : '🔒';
             document.getElementById('retake-blocked-msg').innerHTML = `ඔබ <b>${esc(blockedRec.complete_date || 'මීට පෙර')}</b> දින ලකුණු <b>${esc(blockedRec.score || 0)} / ${esc(blockedRec.total_marks || 0)}</b> ක් ලබාගනිමින් මෙම පාඨමාලාවෙන් <b>${statusText}</b>. නැවත හැදෑරීම සඳහා ඔබගේ Trainer හෝ Department Head ගේ අවසරය ලබාගන්න.`;
             document.getElementById('retake-blocked-box').classList.remove('hidden');
             document.getElementById('nav').classList.add('hidden');
 
-            if (blockedRec.passed !== false && (hasVid || hasPdf)) {
+            if (isPassed) {
                 const revBtn = document.getElementById('open-review-btn');
                 revBtn.classList.remove('hidden');
-                revBtn.onclick = () => openReviewMode(data);
-                if (wantReview) openReviewMode(data);
+                revBtn.onclick = () => openFreeReview(data);
+                if (wantReview) openFreeReview(data);
             }
             return;
         }
@@ -389,8 +362,6 @@
         const assignedAdmin = refAdminFromUrl || course.created_by || 'Trainer';
 
         document.getElementById('badge').textContent = `Format: ${f} | ${assignedDept} Dept`;
-        document.getElementById('title').textContent = data.name || 'Unnamed Course';
-        document.getElementById('sub').textContent = data.lesson ? `Lesson: ${data.lesson}` : '';
         const total = rawQuizzes.reduce((s, q) => s + (Number(q.marks) > 0 ? Number(q.marks) : 1), 0);
 
         document.getElementById('details-info').innerHTML = `
@@ -429,14 +400,14 @@
             statusText.textContent = 'වීඩියෝව නරඹන්න (Forward Skip කිරීම තහනම් කර ඇත)...';
             timelineShield.onclick = () => alert('⚠️ Forward Skip තහනම්! වීඩියෝව සම්පූර්ණයෙන්ම නැරඹිය යුතුය.');
 
-            let totalEstimatedSeconds = checkpoints.length > 0 ? Math.max(...checkpoints.map(c => c.pause_time)) + 30 : 120;
+            let totalEstimatedSeconds = 120;
+            if (checkpoints.length > 0) totalEstimatedSeconds = Math.max(...checkpoints.map(c => c.pause_time)) + 30;
+
             let watchedSec = 0;
             const watchInterval = setInterval(() => {
                 watchedSec++;
                 checkpoints.forEach((cp, ci) => {
-                    if (!cp.passed && watchedSec >= cp.pause_time && !cp.active) {
-                        triggerCheckpoint(null, cp, ci);
-                    }
+                    if (!cp.passed && watchedSec >= cp.pause_time && !cp.active) triggerCheckpoint(null, cp, ci);
                 });
                 if (watchedSec >= totalEstimatedSeconds) {
                     clearInterval(watchInterval);
@@ -509,9 +480,10 @@
         document.getElementById('cp-submit-btn').onclick = () => {
             const selected = ov.querySelector('input[name="cp_ans"]:checked');
             if (!selected) return alert('කරුණාකර පිළිතුරක් තෝරන්න.');
+            const isCorrect = selected.value === currentQ.answer;
             const fb = document.getElementById('cp-feedback');
             fb.classList.remove('hidden');
-            if (selected.value === currentQ.answer) {
+            if (isCorrect) {
                 fb.textContent = '✓ නිවැරදියි! වීඩියෝව ඉදිරියට ධාවනය වේ.';
                 fb.className = 'text-xs font-bold text-emerald-600';
                 cp.passed = true; cp.active = false;
@@ -532,7 +504,6 @@
             c.innerHTML = '<p class="text-stone-400 text-sm">මෙම පාඨමාලාවට Quiz ප්‍රශ්න නැත.</p>';
             return;
         }
-
         c.innerHTML = quizzes.map((q, i) => {
             const hasImg = !!q.image_url;
             const marks = Number(q.marks) > 0 ? Number(q.marks) : 1;
@@ -584,7 +555,8 @@
         });
 
         if (!autoSubmit && missing > 0) {
-            if (!confirm(`පිළිතුරු නොදුන් ප්‍රශ්න ${missing}ක් ඇත. ඔබගේ Quiz එක Submit කිරීමට අවශ්‍යද?`)) {
+            const proceed = confirm(`පිළිතුරු නොදුන් ප්‍රශ්න ${missing}ක් ඇත. ඔබගේ Quiz එක Submit කිරීමට අවශ්‍යද?`);
+            if (!proceed) {
                 startQuizTimer(Math.max(1, Math.ceil(timeLeftSeconds / 60)));
                 return;
             }
@@ -606,9 +578,10 @@
                 p_ref_admin: String(refAdmin),
                 p_dept: String(courseDept)
             });
+
             if (rpcErr) throw rpcErr;
 
-            // Save student picks for Trainer / Department Head / General Admin review
+            // Save answers locally AND in both DB tables so Trainer, Dept Head & General Admin all see Red/Green answers
             if (session?.gid) {
                 try {
                     localStorage.setItem(
@@ -616,15 +589,23 @@
                         JSON.stringify({ answers: studentAnswers, savedAt: new Date().toISOString() })
                     );
                 } catch (e) {}
+
                 try {
-                    const { data: latestAtt } = await supabaseClient
-                        .from('qat_quiz_attempts')
-                        .select('id')
-                        .eq('gid', String(session.gid))
-                        .eq('course_id', String(course.id))
-                        .order('id', { ascending: false })
-                        .limit(1)
-                        .maybeSingle();
+                    const [{ data: latestAtt }] = await Promise.all([
+                        supabaseClient
+                            .from('qat_quiz_attempts')
+                            .select('id')
+                            .eq('gid', String(session.gid))
+                            .eq('course_id', String(course.id))
+                            .order('id', { ascending: false })
+                            .limit(1)
+                            .maybeSingle(),
+                        supabaseClient
+                            .from('qat_completed_courses')
+                            .update({ answers: studentAnswers })
+                            .eq('gid', String(session.gid))
+                            .eq('course_id', String(course.id))
+                    ]);
                     if (latestAtt && latestAtt.id != null) {
                         await supabaseClient
                             .from('qat_quiz_attempts')
@@ -638,17 +619,19 @@
             const el = document.getElementById('step-result');
             const passed = result.passed;
 
-            el.innerHTML = (passed
+            el.innerHTML = passed
                 ? `<div class="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto text-3xl font-bold">✓</div>
                    <h2 class="text-2xl font-bold text-stone-900 mt-2">Congratulations, you passed!</h2>`
                 : `<div class="w-16 h-16 bg-rose-100 text-rose-600 rounded-full flex items-center justify-center mx-auto text-3xl font-bold">✗</div>
-                   <h2 class="text-2xl font-bold text-stone-900 mt-2">ඔබ සමත් වූයේ නැත (Failed)</h2>`)
-                + `
+                   <h2 class="text-2xl font-bold text-stone-900 mt-2">ඔබ සමත් වූයේ නැත (Failed)</h2>`;
+
+            el.innerHTML += `
                 <p class="text-stone-700 mt-2">Score: <b>${result.score} / ${result.total_marks}</b> (${result.percent}%) | Pass Mark: <b>${result.pass_mark}%</b></p>
                 <p class="text-xs text-stone-500 mt-1">${passed ? 'ප්‍රතිඵලය සාර්ථකව පද්ධතියේ සටහන් විය.' : 'මෙම පාඨමාලාව නැවත හැදෑරීම සඳහා ඔබගේ Trainer හෝ Department Head ගේ අවසරය ලබාගන්න.'}</p>
                 <div class="flex gap-3 justify-center pt-4">
                     <a href="qat-dashboard.html" class="py-2.5 px-6 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl text-sm transition">Go to Dashboard</a>
-                </div>`;
+                </div>
+            `;
             show();
         } catch (err) {
             alert('Scoring error: ' + err.message);
