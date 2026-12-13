@@ -4,33 +4,20 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Department Head &amp; Trainer Details - GSS LMS</title>
-    <!-- 1. CDN Libraries loaded first (Web Standard) -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <!-- 2. Core App Logic -->
     <script src="lms-core.js"></script>
     <script src="lms-auth.js"></script>
-    <script>LMS.guard(['admin', 'super_admin']);</script>
+    <script>LMS.guard(['super_admin']);</script>
     <style>
-        .custom-scroll::-webkit-scrollbar {
-            width: 5px;
-        }
-        .custom-scroll::-webkit-scrollbar-track {
-            background: transparent;
-        }
-        .custom-scroll::-webkit-scrollbar-thumb {
-            background: #cbd5e1;
-            border-radius: 10px;
-            transition: background 0.3s ease;
-        }
-        .custom-scroll::-webkit-scrollbar-thumb:hover {
-            background: #94a3b8;
-        }
+        .custom-scroll::-webkit-scrollbar { width: 5px; }
+        .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        .custom-scroll::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
     </style>
 </head>
 <body class="bg-gray-50 font-sans flex h-screen overflow-hidden">
 
-<!-- Dynamic Sidebar -->
 <aside class="fixed left-0 top-0 h-screen bg-white shadow-xl z-50 w-20 hover:w-64 transition-all duration-300 ease-in-out flex flex-col justify-between py-6 px-4 group border-r border-gray-100 flex-shrink-0">
     <div class="space-y-8 flex flex-col h-full overflow-hidden">
         <div class="flex items-center space-x-3 overflow-hidden flex-shrink-0">
@@ -44,10 +31,8 @@
     </div>
 </aside>
 
-<!-- Main Content Area -->
 <main class="flex-1 ml-20 p-6 overflow-y-auto h-screen">
     <div class="max-w-7xl mx-auto">
-        <!-- Header Section -->
         <div class="flex flex-col md:flex-row justify-between items-center mb-8 bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
             <div>
                 <h1 class="text-2xl font-bold text-gray-800">Department Head &amp; Trainer Details</h1>
@@ -58,7 +43,6 @@
             </button>
         </div>
 
-        <!-- Summary Cards Section -->
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
             <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex items-center justify-between">
                 <div>
@@ -71,7 +55,7 @@
             </div>
             <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex items-center justify-between">
                 <div>
-                    <p class="text-sm font-medium text-gray-500">Total Courses in System</p>
+                    <p class="text-sm font-medium text-gray-500">Total Courses in Scope</p>
                     <h3 id="total-courses-count" class="text-3xl font-bold text-emerald-600 mt-2">0</h3>
                 </div>
                 <div class="p-4 bg-emerald-50 rounded-full text-emerald-600">
@@ -80,7 +64,6 @@
             </div>
         </div>
 
-        <!-- Registered Department Heads & Trainers Table Card -->
         <div class="bg-white shadow-sm rounded-2xl overflow-hidden border border-gray-100 mb-8">
             <div class="px-6 py-4 border-b border-gray-100 flex flex-col sm:flex-row justify-between sm:items-center gap-3">
                 <h3 class="text-lg font-bold text-gray-800">Registered Department Heads &amp; Trainers</h3>
@@ -111,7 +94,6 @@
             </div>
         </div>
 
-        <!-- Courses Created List Table Card -->
         <div class="bg-white shadow-sm rounded-2xl overflow-hidden border border-gray-100 mb-12">
             <div class="px-6 py-4 border-b border-gray-100">
                 <h3 class="text-lg font-bold text-gray-800">Courses Created List</h3>
@@ -145,103 +127,56 @@
 
             <div class="form-row space-y-1.5">
                 <label for="admin-user-name" class="block text-xs font-semibold uppercase tracking-wider text-stone-700">User Name <span class="text-rose-500">*</span></label>
-                <input
-                        type="text"
-                        id="admin-user-name"
-                        placeholder="e.g. kn26184"
-                        required
-                        class="w-full px-4 py-2.5 text-sm text-gray-700 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <input type="text" id="admin-user-name" placeholder="e.g. kn26184" required class="w-full px-4 py-2.5 text-sm text-gray-700 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
             </div>
 
             <div class="form-row space-y-1.5">
-                <label for="admin-id" class="block text-xs font-semibold uppercase tracking-wider text-stone-700">
-                    G ID <span class="text-rose-500">*</span>
-                </label>
-                <input
-                        type="text"
-                        id="admin-id"
-                        placeholder="Enter G ID (e.g. G26184)"
-                        required
-                        class="w-full px-4 py-2.5 text-sm text-gray-700 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <label for="admin-id" class="block text-xs font-semibold uppercase tracking-wider text-stone-700">G ID <span class="text-rose-500">*</span></label>
+                <input type="text" id="admin-id" placeholder="Enter G ID (e.g. G26184)" required class="w-full px-4 py-2.5 text-sm text-gray-700 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
             </div>
 
             <div class="form-row space-y-1.5">
-                <label for="admin-name" class="block text-xs font-semibold uppercase tracking-wider text-stone-700">
-                    Full Name <span class="text-rose-500">*</span>
-                </label>
-                <input
-                        type="text"
-                        id="admin-name"
-                        placeholder="Enter full name"
-                        required
-                        class="w-full px-4 py-2.5 text-sm text-gray-700 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <label for="admin-name" class="block text-xs font-semibold uppercase tracking-wider text-stone-700">Full Name <span class="text-rose-500">*</span></label>
+                <input type="text" id="admin-name" placeholder="Enter full name" required class="w-full px-4 py-2.5 text-sm text-gray-700 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
             </div>
 
             <div class="form-row space-y-1.5">
                 <label for="admin-role" class="block text-xs font-semibold uppercase tracking-wider text-stone-700">Role <span class="text-rose-500">*</span></label>
-                <select id="admin-role" required class="w-full px-4 py-2.5 text-sm text-gray-700 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <select id="admin-role" required class="w-full px-4 py-2.5 text-sm text-gray-700 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100">
                     <option value="Admin">Trainer</option>
-                    <option value="Super Admin">Department Head</option>
+                    <option value="Super Admin" id="opt-dept-head">Department Head</option>
                 </select>
             </div>
 
             <div class="form-row space-y-1.5">
-                <label for="admin-dept" class="block text-xs font-semibold uppercase tracking-wider text-stone-700">
-                    Department <span class="text-rose-500">*</span>
-                </label>
-                <select id="admin-dept" required class="w-full px-4 py-2.5 text-sm text-gray-700 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
-                    <option value="Training">Training Department</option>
-                    <option value="HR">HR Department</option>
-                    <option value="QA">Quality Assurance Department</option>
-                    <option value="Operations">Operations Department</option>
+                <label for="admin-dept" class="block text-xs font-semibold uppercase tracking-wider text-stone-700">Department <span class="text-rose-500">*</span></label>
+                <select id="admin-dept" required class="w-full px-4 py-2.5 text-sm text-gray-700 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100">
+                    <option value="Training">Training</option>
+                    <option value="HR">HR</option>
+                    <option value="QA">QA</option>
+                    <option value="Operations">Operations</option>
                 </select>
             </div>
 
             <div class="form-row space-y-1.5">
-                <label for="admin-email" class="block text-xs font-semibold uppercase tracking-wider text-stone-700">
-                    Biz Mail Address <span class="text-rose-500">*</span>
-                </label>
-                <input
-                        type="email"
-                        id="admin-email"
-                        placeholder="kavindu_n@gssintl.biz"
-                        required
-                        class="w-full px-4 py-2.5 text-sm text-gray-700 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <label for="admin-email" class="block text-xs font-semibold uppercase tracking-wider text-stone-700">Biz Mail Address <span class="text-rose-500">*</span></label>
+                <input type="email" id="admin-email" placeholder="kavindu_n@gssintl.biz" required class="w-full px-4 py-2.5 text-sm text-gray-700 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
             </div>
 
             <div class="form-row space-y-1.5">
-                <label for="admin-tel" class="block text-xs font-semibold uppercase tracking-wider text-stone-700">
-                    Contact <span class="text-rose-500">*</span>
-                </label>
-                <input
-                        type="tel"
-                        id="admin-tel"
-                        placeholder="07XXXXXXXX"
-                        required
-                        class="w-full px-4 py-2.5 text-sm text-gray-700 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <label for="admin-tel" class="block text-xs font-semibold uppercase tracking-wider text-stone-700">Contact <span class="text-rose-500">*</span></label>
+                <input type="tel" id="admin-tel" placeholder="07XXXXXXXX" required class="w-full px-4 py-2.5 text-sm text-gray-700 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
             </div>
 
             <div class="form-row space-y-1.5">
-                <label for="admin-password" class="block text-xs font-semibold uppercase tracking-wider text-stone-700">
-                    Password <span id="admin-pw-star" class="text-rose-500">*</span>
-                </label>
-                <input
-                        type="password"
-                        id="admin-password"
-                        placeholder="Enter password"
-                        class="w-full px-4 py-2.5 text-sm text-gray-700 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <label for="admin-password" class="block text-xs font-semibold uppercase tracking-wider text-stone-700">Password <span id="admin-pw-star" class="text-rose-500">*</span></label>
+                <input type="password" id="admin-password" placeholder="Enter password" class="w-full px-4 py-2.5 text-sm text-gray-700 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
                 <p id="admin-pw-hint" class="text-[11px] text-stone-400 mt-0.5">Must be at least 8 characters.</p>
             </div>
 
             <div class="form-row space-y-1.5">
-                <label for="admin-confirm-password" class="block text-xs font-semibold uppercase tracking-wider text-stone-700">
-                    Confirm Password
-                </label>
-                <input
-                        type="password"
-                        id="admin-confirm-password"
-                        placeholder="Confirm password"
-                        class="w-full px-4 py-2.5 text-sm text-gray-700 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <label for="admin-confirm-password" class="block text-xs font-semibold uppercase tracking-wider text-stone-700">Confirm Password</label>
+                <input type="password" id="admin-confirm-password" placeholder="Confirm password" class="w-full px-4 py-2.5 text-sm text-gray-700 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
             </div>
 
             <div class="flex justify-end space-x-2 mt-6 pt-3 border-t border-gray-100">
@@ -258,13 +193,34 @@
 
     let loadedAllStaff = [];
     let currentStaffFilter = 'all';
+    let loadedDepartments = ['Training', 'HR', 'QA', 'Operations'];
 
     const session = LMS.getSession();
-    const isGeneralSuperAdmin = session && session.role === 'super_admin' && (session.user?.department === 'General' || !session.user?.department);
     const loggedAdminDept = session?.user?.department || 'General';
+    const isGeneralSuperAdmin = session && session.role === 'super_admin' && (!loggedAdminDept || loggedAdminDept === 'General' || loggedAdminDept === 'All');
+    const deptLower = String(loggedAdminDept).trim().toLowerCase();
 
-    // 1. Live Fetch Courses
-    async function renderAdminCoursesTable() {
+    function applyScopeUI() {
+        const desc = document.getElementById('page-scope-desc');
+        if (desc) {
+            desc.textContent = isGeneralSuperAdmin
+                ? 'General Admin Mode — Manage all Department Heads and Trainers'
+                : `${loggedAdminDept} Department Head Mode — Manage ${loggedAdminDept} Department Trainers only`;
+        }
+        const roleOpt = document.getElementById('opt-dept-head');
+        if (roleOpt && !isGeneralSuperAdmin) roleOpt.classList.add('hidden');
+    }
+
+    function populateDeptSelect(selected) {
+        const sel = document.getElementById('admin-dept');
+        if (!sel) return;
+        const list = isGeneralSuperAdmin ? loadedDepartments : [loggedAdminDept];
+        sel.innerHTML = list.map(d => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
+        if (selected && list.includes(selected)) sel.value = selected;
+        sel.disabled = !isGeneralSuperAdmin;
+    }
+
+    async function renderAdminCoursesTable(scopedAdminGids) {
         const tbody = document.getElementById('admin-courses-table-body');
         if (!tbody) return;
 
@@ -274,14 +230,22 @@
                 .select('*')
                 .order('id', { ascending: true });
 
-            if (error || !courses || courses.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="4" class="py-6 text-center text-stone-500 text-sm">No courses registered yet.</td></tr>`;
+            let scopedCourses = courses || [];
+            if (!isGeneralSuperAdmin) {
+                scopedCourses = scopedCourses.filter(c =>
+                    (c.department || '').toLowerCase() === deptLower ||
+                    scopedAdminGids.has(String(c.created_by || '').trim().toLowerCase())
+                );
+            }
+
+            if (error || scopedCourses.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="4" class="py-6 text-center text-stone-500 text-sm">No courses found in this scope.</td></tr>`;
                 document.getElementById('total-courses-count').innerText = '0';
                 return;
             }
 
-            document.getElementById('total-courses-count').innerText = courses.length;
-            tbody.innerHTML = courses.map(course => `
+            document.getElementById('total-courses-count').innerText = scopedCourses.length;
+            tbody.innerHTML = scopedCourses.map(course => `
                 <tr class="hover:bg-gray-50/70 transition text-sm text-stone-700">
                     <td class="py-3 px-6 font-mono text-xs font-semibold text-blue-600">${esc(course.id || '-')}</td>
                     <td class="py-3 px-6 font-medium text-stone-900">${esc(course.name || 'Unnamed Course')}</td>
@@ -294,7 +258,6 @@
         }
     }
 
-    // 2. Fetch Both Department Heads & Trainers
     async function updateDashboard() {
         const adminTableBody = document.getElementById('admin-table-body');
         const totalAdminsElem = document.getElementById('total-admins-count');
@@ -303,18 +266,22 @@
         adminTableBody.innerHTML = `<tr><td colspan="8" class="py-6 text-center text-gray-400">Loading administrators from database...</td></tr>`;
 
         try {
-            const [saRes, admRes] = await Promise.all([
+            const [saRes, admRes, dRes] = await Promise.all([
                 supabaseClient.from('super_admin').select('*'),
-                supabaseClient.from('admins').select('*')
+                supabaseClient.from('admins').select('*'),
+                supabaseClient.from('departments').select('name').order('name')
             ]);
+
+            if (dRes.data && dRes.data.length > 0) {
+                loadedDepartments = dRes.data.map(d => d.name).filter(Boolean);
+            }
 
             const allSuperAdmins = saRes.data || [];
             const allAdmins = admRes.data || [];
             let staffList = [];
 
-            // Add Department Heads (exclude General Admin from being deleted/edited here)
             allSuperAdmins.forEach(sa => {
-                if (sa.department !== 'General') {
+                if (sa.department !== 'General' && sa.department !== 'All') {
                     staffList.push({
                         table: 'super_admin',
                         gid: sa.super_admin_g_id,
@@ -329,7 +296,6 @@
                 }
             });
 
-            // Add Trainers
             allAdmins.forEach(adm => {
                 staffList.push({
                     table: 'admins',
@@ -344,20 +310,19 @@
                 });
             });
 
-            // If Department Head is logged in, filter only their department staff
-            if (!isGeneralSuperAdmin && session?.role === 'super_admin') {
-                staffList = staffList.filter(s => (s.department || '').toLowerCase() === loggedAdminDept.toLowerCase());
+            if (!isGeneralSuperAdmin) {
+                staffList = staffList.filter(s => (s.department || '').toLowerCase() === deptLower);
             }
 
             loadedAllStaff = staffList;
             if (totalAdminsElem) totalAdminsElem.innerText = loadedAllStaff.length;
 
+            const scopedAdminGids = new Set(loadedAllStaff.map(s => String(s.gid || '').trim().toLowerCase()));
             renderStaffTable();
-            await renderAdminCoursesTable();
-
+            await renderAdminCoursesTable(scopedAdminGids);
         } catch (err) {
             console.error("Execution error:", err);
-            adminTableBody.innerHTML = `<tr><td colspan="8" class="py-6 text-center text-rose-500">Failed to load administrators: ${err.message}</td></tr>`;
+            adminTableBody.innerHTML = `<tr><td colspan="8" class="py-6 text-center text-rose-500">Failed to load administrators: ${esc(err.message)}</td></tr>`;
         }
     }
 
@@ -366,7 +331,7 @@
         ['all', 'sa', 'adm'].forEach(t => {
             const btn = document.getElementById(`filter-tab-${t}`);
             if (btn) {
-                btn.className = (t === type) 
+                btn.className = (t === type)
                     ? "px-3 py-1 text-xs font-semibold rounded-lg bg-blue-50 text-blue-600 transition"
                     : "px-3 py-1 text-xs font-semibold rounded-lg text-stone-600 hover:bg-stone-100 transition";
             }
@@ -393,7 +358,6 @@
                 ? `<span class="px-2.5 py-1 text-xs font-semibold bg-red-100 text-red-800 rounded-full">Disabled</span>`
                 : `<span class="px-2.5 py-1 text-xs font-semibold bg-green-100 text-green-800 rounded-full">Active</span>`;
 
-            // Updated Role Badges: Department Head (Purple) vs Trainer (Blue)
             const roleBadge = member.role === 'Department Head'
                 ? `<span class="px-2.5 py-1 text-xs font-semibold bg-purple-100 text-purple-800 rounded-full">Department Head</span>`
                 : `<span class="px-2.5 py-1 text-xs font-semibold bg-blue-100 text-blue-800 rounded-full">Trainer</span>`;
@@ -421,7 +385,7 @@
     }
 
     function openAddModal() {
-        document.getElementById('modal-title').innerText = "Add New Head / Trainer";
+        document.getElementById('modal-title').innerText = isGeneralSuperAdmin ? "Add New Head / Trainer" : "Add New Trainer";
         document.getElementById('admin-form').reset();
         document.getElementById('edit-original-gid').value = "";
         document.getElementById('edit-target-table').value = "admins";
@@ -429,10 +393,15 @@
         document.getElementById('admin-id').readOnly = false;
         document.getElementById('admin-id').classList.remove('bg-gray-100', 'cursor-not-allowed');
 
+        const roleEl = document.getElementById('admin-role');
+        roleEl.value = 'Admin';
+        roleEl.disabled = !isGeneralSuperAdmin;
+
+        populateDeptSelect(isGeneralSuperAdmin ? (loadedDepartments[0] || 'Training') : loggedAdminDept);
+
         document.getElementById('admin-password').required = true;
         document.getElementById('admin-pw-star').classList.remove('hidden');
         document.getElementById('admin-pw-hint').innerText = "Must be at least 8 characters.";
-
         document.getElementById('admin-modal').classList.remove('hidden');
     }
 
@@ -454,17 +423,20 @@
 
         document.getElementById('admin-user-name').value = member.user_name || '';
         document.getElementById('admin-name').value = member.name || '';
-        document.getElementById('admin-email').value = member.email || '';
-        document.getElementById('admin-tel').value = member.contact || '';
-        document.getElementById('admin-dept').value = member.department || 'Training';
-        document.getElementById('admin-role').value = member.role === 'Department Head' ? 'Super Admin' : 'Admin';
+        document.getElementById('admin-email').value = member.email === '-' ? '' : member.email;
+        document.getElementById('admin-tel').value = member.contact === '-' ? '' : member.contact;
+
+        const roleEl = document.getElementById('admin-role');
+        roleEl.value = member.role === 'Department Head' ? 'Super Admin' : 'Admin';
+        roleEl.disabled = true;
+
+        populateDeptSelect(member.department || loggedAdminDept);
 
         document.getElementById('admin-password').value = '';
         document.getElementById('admin-password').required = false;
         document.getElementById('admin-confirm-password').value = '';
         document.getElementById('admin-pw-star').classList.add('hidden');
         document.getElementById('admin-pw-hint').innerText = "Password වෙනස් කිරීමට අවශ්‍ය නම් පමණක් ඇතුල් කරන්න.";
-
         document.getElementById('admin-modal').classList.remove('hidden');
     }
 
@@ -488,8 +460,8 @@
             if (password.length < 8) return alert("Password must be at least 8 characters long.");
         }
 
-        const selectedRole = document.getElementById('admin-role').value;
-        const selectedDept = document.getElementById('admin-dept').value;
+        const selectedRole = isGeneralSuperAdmin ? document.getElementById('admin-role').value : 'Admin';
+        const selectedDept = isGeneralSuperAdmin ? document.getElementById('admin-dept').value : loggedAdminDept;
         const saveBtn = document.getElementById('save-admin-btn');
         saveBtn.disabled = true;
         saveBtn.innerText = isEditing ? 'Updating...' : 'Saving...';
@@ -590,11 +562,7 @@
 
         try {
             const keyCol = table === 'super_admin' ? 'super_admin_g_id' : 'admin_g_id';
-            const { error } = await supabaseClient
-                .from(table)
-                .update({ status: newStatus })
-                .eq(keyCol, gid);
-
+            const { error } = await supabaseClient.from(table).update({ status: newStatus }).eq(keyCol, gid);
             if (error) throw error;
 
             if (newStatus === 'Disabled' && window.LMS && typeof LMS.kick === 'function') {
@@ -612,16 +580,9 @@
         if (!confirm(`Are you sure you want to permanently delete: ${name} (${gid}) from the system? This cannot be undone.`)) return;
 
         try {
-            if (window.LMS && typeof LMS.kick === 'function') {
-                await LMS.kick(gid);
-            }
-
+            if (window.LMS && typeof LMS.kick === 'function') await LMS.kick(gid);
             const keyCol = table === 'super_admin' ? 'super_admin_g_id' : 'admin_g_id';
-            const { error } = await supabaseClient
-                .from(table)
-                .delete()
-                .eq(keyCol, gid);
-
+            const { error } = await supabaseClient.from(table).delete().eq(keyCol, gid);
             if (error) throw error;
 
             alert(`Account (${gid}) deleted successfully!`);
@@ -633,6 +594,7 @@
 
     document.addEventListener("DOMContentLoaded", function() {
         LMS.renderSidebar();
+        applyScopeUI();
         updateDashboard();
     });
 </script>
