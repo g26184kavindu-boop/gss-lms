@@ -4,9 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>General Admin &amp; Department Head Dashboard - GSS LMS</title>
+    <!-- 1. CDN Libraries loaded first (Web Standard) -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <!-- 2. Core App Logic -->
     <script src="lms-core.js"></script>
     <script>LMS.guard(['super_admin']);</script>
     <style>
@@ -17,6 +19,7 @@
 </head>
 <body class="bg-gray-50 font-sans flex h-screen overflow-hidden">
 
+<!-- Dynamic Sidebar -->
 <aside class="fixed left-0 top-0 h-screen bg-white shadow-xl z-50 w-20 hover:w-64 transition-all duration-300 ease-in-out flex flex-col justify-between py-6 px-4 group border-r border-gray-100 flex-shrink-0">
     <div class="space-y-8 flex flex-col h-full overflow-hidden">
         <div class="flex items-center space-x-3 overflow-hidden flex-shrink-0">
@@ -135,7 +138,7 @@
         </div>
     </div>
 
-    <!-- General Admin Exclusive: Live Retake Audit Log (Shows who granted retakes) -->
+    <!-- General Admin Exclusive: Live Retake Audit Log -->
     <div id="general-retake-audit-section" class="hidden bg-white rounded-2xl shadow-sm border border-gray-100 p-6 space-y-4">
         <div class="flex justify-between items-center border-b pb-3">
             <div>
@@ -208,11 +211,11 @@
         </div>
     </div>
 
-    <!-- QAT Performance & Retake Management (Allows Retake by Head / General Admin) -->
+    <!-- QAT Performance & Retake Management (With View Answers & Retake Action) -->
     <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-6">
         <div>
-            <h2 class="text-xl font-bold text-stone-900">QAT Performance &amp; Retake Management</h2>
-            <p class="text-stone-500 text-sm mt-1">Review QAT completion scores and manage course retake permissions.</p>
+            <h2 class="text-xl font-bold text-stone-900">QAT Performance &amp; Quiz Review</h2>
+            <p class="text-stone-500 text-sm mt-1">Review QAT completion scores, examine student answers, and manage retake access.</p>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
@@ -241,12 +244,37 @@
                     <th class="p-3">COURSE TITLE</th>
                     <th class="p-3 font-bold text-blue-600">SCORE (%)</th>
                     <th class="p-3">STATUS</th>
+                    <th class="p-3 text-center">QUIZ ANSWERS</th>
                     <th class="p-3 text-center">RETAKE ACTION</th>
                 </tr></thead>
                 <tbody id="super-score-tbody" class="divide-y divide-stone-100 text-stone-700"></tbody>
             </table>
         </div>
     </div>
+</div>
+
+<!-- =========================================================================
+     VIEW ANSWERS MODAL FOR HEAD & GENERAL ADMIN (GREEN = CORRECT, RED = WRONG)
+     ========================================================================= -->
+<div id="review-modal" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-[70]">
+  <div class="bg-white rounded-2xl max-w-2xl w-full p-6 sm:p-8 shadow-2xl max-h-[85vh] overflow-y-auto custom-scroll space-y-6 relative">
+    <div class="border-b pb-4 flex justify-between items-start">
+      <div>
+        <span class="text-xs font-bold uppercase tracking-wider text-blue-600 bg-blue-50 px-2.5 py-1 rounded-full">Quiz Submission Review</span>
+        <h3 id="modal-review-qat-name" class="text-xl font-bold text-stone-900 mt-2">QAT Name</h3>
+        <p id="modal-review-course-name" class="text-xs text-stone-500 mt-0.5">Course Name</p>
+      </div>
+      <div id="modal-review-score-badge" class="text-right"></div>
+    </div>
+
+    <div id="modal-review-questions-list" class="space-y-5"></div>
+
+    <div class="border-t pt-4 flex justify-end">
+      <button type="button" onclick="closeReviewModal()" class="px-5 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-semibold rounded-xl transition">Close</button>
+    </div>
+
+    <button onclick="closeReviewModal()" class="absolute top-4 right-4 text-gray-400 hover:text-gray-600 text-xl font-bold">&times;</button>
+  </div>
 </div>
 
 <!-- Role Handover Modal -->
@@ -322,6 +350,11 @@
     let currentSessionUser = null;
 
     function esc(v) { return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+    const pctOf = r => {
+        const sc = Number(r.score), tot = Number(r.total_marks);
+        return (r.score == null || isNaN(sc) || !(tot > 0)) ? null : Math.round(sc / tot * 1000) / 10;
+    };
+    const badge = (txt, cls) => `<span class="px-2.5 py-1 text-xs font-semibold ${cls} rounded-full">${esc(txt)}</span>`;
 
     document.addEventListener('DOMContentLoaded', async () => {
         LMS.renderSidebar();
@@ -331,18 +364,18 @@
             if (s && s.name) document.getElementById('welcome-name').textContent = s.name;
             loggedSuperAdminDept = currentSessionUser?.department || 'General';
 
-            const badge = document.getElementById('super-dept-badge');
+            const badgeEl = document.getElementById('super-dept-badge');
             const mainTitle = document.getElementById('dashboard-main-title');
-            if (badge) {
+            if (badgeEl) {
                 if (loggedSuperAdminDept === 'General' || loggedSuperAdminDept === 'All') {
-                    badge.textContent = 'Scope: All Departments (General Admin)';
-                    badge.className = 'px-2.5 py-0.5 text-xs font-semibold rounded-full bg-purple-100 text-purple-800 border border-purple-200';
+                    badgeEl.textContent = 'Scope: All Departments (General Admin)';
+                    badgeEl.className = 'px-2.5 py-0.5 text-xs font-semibold rounded-full bg-purple-100 text-purple-800 border border-purple-200';
                     if (mainTitle) mainTitle.textContent = "General Admin Dashboard";
                     document.getElementById('general-retake-audit-section').classList.remove('hidden');
                     loadRetakeAuditLogs();
                 } else {
-                    badge.textContent = `Scope: ${loggedSuperAdminDept} Department Head`;
-                    badge.className = 'px-2.5 py-0.5 text-xs font-semibold rounded-full bg-blue-100 text-blue-800 border border-blue-200';
+                    badgeEl.textContent = `Scope: ${loggedSuperAdminDept} Department Head`;
+                    badgeEl.className = 'px-2.5 py-0.5 text-xs font-semibold rounded-full bg-blue-100 text-blue-800 border border-blue-200';
                     if (mainTitle) mainTitle.textContent = `${loggedSuperAdminDept} Head Dashboard`;
                 }
             }
@@ -354,6 +387,7 @@
 
     async function fetchSuperAdminDataFromDB() {
         try {
+            // 1. Fetch Admins
             const aRes = await supabaseClient.from('admins').select('*');
             const allAdmins = aRes.data || [];
             
@@ -363,6 +397,7 @@
                 globalAdminsData = allAdmins;
             }
 
+            // 2. Fetch Courses
             const cRes = await supabaseClient.from('courses').select('*');
             const allCourses = cRes.data || [];
             if (loggedSuperAdminDept !== 'General' && loggedSuperAdminDept !== 'All') {
@@ -372,17 +407,21 @@
                 globalCoursesData = allCourses;
             }
 
+            // 3. Fetch legitimate QATs
             const qRes = await supabaseClient.from('qats').select('*');
             globalQatsData = qRes.data || [];
+            const legitimateQatGids = new Set(globalQatsData.map(q => String(q.qat_g_id)));
 
+            // 4. Fetch Completed Courses
             const courseIds = new Set(globalCoursesData.map(c => String(c.id)));
             const ccRes = await supabaseClient.from('qat_completed_courses').select('*');
             const allCc = ccRes.data || [];
 
+            // Filter legitimate QATs & department scope
             if (loggedSuperAdminDept !== 'General' && loggedSuperAdminDept !== 'All') {
-                globalCompletedData = allCc.filter(c => courseIds.has(String(c.course_id)));
+                globalCompletedData = allCc.filter(c => legitimateQatGids.has(String(c.gid)) && courseIds.has(String(c.course_id)));
             } else {
-                globalCompletedData = allCc;
+                globalCompletedData = allCc.filter(c => legitimateQatGids.has(String(c.gid)));
             }
 
             const cCount = document.getElementById('total-courses-count'); if (cCount) cCount.textContent = globalCoursesData.length;
@@ -440,16 +479,23 @@
         `).join('');
     }
 
+    /* Render QAT Scores Table with View Answers & Retake Action */
     function renderScoreTable(data) {
         const tbody = document.getElementById('super-score-tbody');
         if (!tbody) return;
 
         if (!data || !data.length) {
-            tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-stone-400 text-xs">No completion records found in this scope.</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-stone-400 text-xs">No completion records found in this scope.</td></tr>`;
             return;
         }
 
         tbody.innerHTML = data.map(r => {
+            const p = pctOf(r);
+            const isPassed = r.passed === true || String(r.status).toLowerCase() === 'passed' || (p !== null && p >= 50);
+            const resBadge = isPassed
+                ? `<span class="px-2.5 py-1 text-xs font-semibold bg-emerald-50 text-emerald-600 rounded-full">Passed</span>`
+                : `<span class="px-2.5 py-1 text-xs font-semibold bg-rose-50 text-rose-600 rounded-full">Failed</span>`;
+
             const isRetakeActive = r.retake_allowed === true;
             const retakeBtn = isRetakeActive
                 ? `<span class="px-2.5 py-1 text-xs font-semibold bg-emerald-50 text-emerald-700 rounded-lg border border-emerald-200">Retake Allowed</span>`
@@ -461,10 +507,139 @@
                 <td class="p-3 font-mono text-xs text-blue-600">${esc(r.course_id)}</td>
                 <td class="p-3 text-xs font-medium">${esc(r.course_name)}</td>
                 <td class="p-3 font-bold text-xs text-blue-600">${r.score != null ? Math.round(r.score / (r.total_marks || 1) * 100) + '%' : '-'}</td>
-                <td class="p-3 text-xs"><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-600">${esc(r.status || 'Completed')}</span></td>
+                <td class="p-3 text-xs">${resBadge}</td>
+                <td class="p-3 text-center">
+                    <button onclick="openReviewModal('${esc(r.id)}')" class="px-2.5 py-1 text-xs font-semibold text-blue-600 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition flex items-center justify-center gap-1 mx-auto">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                        <span>View Answers</span>
+                    </button>
+                </td>
                 <td class="p-3 text-center">${retakeBtn}</td>
             </tr>`;
         }).join('');
+    }
+
+    /* =========================================================================
+       VIEW ANSWERS MODAL (FOR GENERAL ADMIN & DEPARTMENT HEAD)
+       ========================================================================= */
+    async function openReviewModal(recordId) {
+        const record = globalCompletedData.find(d => String(d.id) === String(recordId));
+        if (!record) return alert('Record not found.');
+
+        const modal = document.getElementById('review-modal');
+        document.getElementById('modal-review-qat-name').textContent = `${record.qat_name || 'QAT'} (${record.gid})`;
+        document.getElementById('modal-review-course-name').textContent = `[${record.course_id}] ${record.course_name} • Completed: ${record.complete_date || '-'}`;
+
+        const scorePct = pctOf(record);
+        const isPassed = record.passed === true || String(record.status).toLowerCase() === 'passed' || (scorePct !== null && scorePct >= 50);
+        const resultBadge = isPassed
+            ? `<span class="px-3 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full font-bold text-xs">Passed ✓ (${scorePct}%)</span>`
+            : `<span class="px-3 py-1 bg-rose-50 text-rose-700 border border-rose-200 rounded-full font-bold text-xs">Failed ✗ (${scorePct}%)</span>`;
+
+        document.getElementById('modal-review-score-badge').innerHTML = `
+            <div class="text-sm font-bold text-stone-800">${record.score || 0} / ${record.total_marks || 0} Marks</div>
+            <div class="mt-1">${resultBadge}</div>
+        `;
+
+        const listContainer = document.getElementById('modal-review-questions-list');
+        listContainer.innerHTML = `<p class="text-center text-xs text-stone-400 py-4">Loading questions...</p>`;
+        modal.classList.remove('hidden');
+
+        let breakdown = record.quiz_breakdown;
+
+        // Fallback: If not in record, fetch course final_quizzes
+        if (!breakdown || !Array.isArray(breakdown) || !breakdown.length) {
+            try {
+                const { data: cData } = await supabaseClient.from('courses').select('final_quizzes').eq('id', record.course_id).single();
+                const fQuizzes = cData?.final_quizzes || [];
+                if (fQuizzes.length) {
+                    breakdown = fQuizzes.map(q => ({
+                        question: q.question,
+                        options: q.options,
+                        image_url: q.image_url,
+                        marks: q.marks,
+                        correct_answer: q.answer,
+                        student_answer: null,
+                        is_correct: null
+                    }));
+                }
+            } catch (e) {
+                console.warn(e);
+            }
+        }
+
+        if (!breakdown || !breakdown.length) {
+            listContainer.innerHTML = `
+                <div class="p-6 bg-stone-50 rounded-xl text-center text-stone-500 text-xs">
+                    මෙම පාඨමාලාවට Quiz ප්‍රශ්න අමුණා නොමැත.
+                </div>
+            `;
+            return;
+        }
+
+        listContainer.innerHTML = breakdown.map((item, idx) => {
+            const isRight = item.is_correct === true;
+            const isWrong = item.is_correct === false;
+            const studentAns = (item.student_answer || '').trim().toUpperCase();
+            const correctAns = (item.correct_answer || '').trim().toUpperCase();
+            const options = item.options || {};
+
+            let borderStyle = 'border-stone-200 bg-stone-50/30';
+            if (isRight) borderStyle = 'border-emerald-200 bg-emerald-50/20';
+            if (isWrong) borderStyle = 'border-rose-200 bg-rose-50/20';
+
+            return `
+                <div class="p-4 rounded-xl border ${borderStyle} space-y-3">
+                    <div class="flex justify-between items-start gap-2">
+                        <p class="text-xs font-bold text-stone-900 leading-snug">
+                            <span class="text-stone-500">Q${idx + 1}.</span> ${esc(item.question)}
+                        </p>
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded ${isRight ? 'bg-emerald-100 text-emerald-800' : isWrong ? 'bg-rose-100 text-rose-800' : 'bg-stone-100 text-stone-700'}">
+                            ${isRight ? `+${item.marks || 1} mark` : isWrong ? '0 mark' : `${item.marks || 1} mark(s)`}
+                        </span>
+                    </div>
+
+                    ${item.image_url ? `
+                        <div class="max-h-40 overflow-hidden rounded-lg border border-stone-200 bg-white inline-block">
+                            <img src="${esc(item.image_url)}" alt="Question Image" class="max-h-36 object-contain p-1">
+                        </div>
+                    ` : ''}
+
+                    <!-- Options Grid: Correct in Green, Wrong in Red -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs pt-1">
+                        ${['A', 'B', 'C', 'D'].map(k => {
+                            const optText = options[k] || '';
+                            const isSelected = (studentAns === k);
+                            const isTheCorrect = (correctAns === k);
+
+                            let boxClass = "border-stone-200 bg-white text-stone-700";
+                            let badgeHtml = "";
+
+                            if (isTheCorrect) {
+                                // 🟢 CORRECT ANSWER: BRIGHT GREEN BOX
+                                boxClass = "border-emerald-500 bg-emerald-500 text-white font-bold shadow-sm";
+                                badgeHtml = `<span class="px-2 py-0.5 bg-white text-emerald-800 text-[10px] font-black rounded-full uppercase">✓ Correct Answer</span>`;
+                            } else if (isSelected && !isTheCorrect) {
+                                // 🔴 STUDENT'S WRONG ANSWER: BRIGHT RED BOX
+                                boxClass = "border-rose-500 bg-rose-500 text-white font-bold shadow-sm";
+                                badgeHtml = `<span class="px-2 py-0.5 bg-white text-rose-800 text-[10px] font-black rounded-full uppercase">✗ Student's Wrong Choice</span>`;
+                            }
+
+                            return `
+                                <div class="p-3 rounded-xl border-2 ${boxClass} flex justify-between items-center transition">
+                                    <span><b class="mr-1">${k})</b> ${esc(optText)}</span>
+                                    ${badgeHtml}
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    function closeReviewModal() {
+        document.getElementById('review-modal').classList.add('hidden');
     }
 
     /* Head & General Admin Grant Retake */
