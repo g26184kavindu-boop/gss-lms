@@ -4,11 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>General Admin &amp; Department Head Dashboard - GSS LMS</title>
-    <!-- 1. CDN Libraries loaded first (Web Standard) -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-    <!-- 2. Core App Logic -->
     <script src="lms-core.js"></script>
     <script>LMS.guard(['super_admin']);</script>
     <style>
@@ -19,7 +17,6 @@
 </head>
 <body class="bg-gray-50 font-sans flex h-screen overflow-hidden">
 
-<!-- Dynamic Sidebar -->
 <aside class="fixed left-0 top-0 h-screen bg-white shadow-xl z-50 w-20 hover:w-64 transition-all duration-300 ease-in-out flex flex-col justify-between py-6 px-4 group border-r border-gray-100 flex-shrink-0">
     <div class="space-y-8 flex flex-col h-full overflow-hidden">
         <div class="flex items-center space-x-3 overflow-hidden flex-shrink-0">
@@ -42,12 +39,10 @@
         </div>
         <div class="flex flex-wrap items-center gap-3">
             <p class="text-stone-500 text-sm">Welcome back, <span id="welcome-name" class="font-bold text-stone-800">Administrator</span></p>
-            
             <button onclick="openHandoverModal()" class="inline-flex items-center space-x-1.5 px-3 py-1.5 text-xs font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg transition shadow-sm">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
                 <span>Handover Role</span>
             </button>
-
             <button onclick="openPwModal()" class="inline-flex items-center space-x-1.5 px-3 py-1.5 text-xs font-semibold text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg transition">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
                 <span>Change Password</span>
@@ -55,7 +50,6 @@
         </div>
     </header>
 
-    <!-- Summary Cards -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
         <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex flex-col justify-between">
             <div class="flex items-center space-x-4">
@@ -101,7 +95,6 @@
         </div>
     </div>
 
-    <!-- Online Now -->
     <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
         <div class="flex justify-between items-center mb-4">
             <div class="flex items-center space-x-2">
@@ -138,7 +131,6 @@
         </div>
     </div>
 
-    <!-- General Admin Exclusive: Live Retake Audit Log -->
     <div id="general-retake-audit-section" class="hidden bg-white rounded-2xl shadow-sm border border-gray-100 p-6 space-y-4">
         <div class="flex justify-between items-center border-b pb-3">
             <div>
@@ -163,7 +155,6 @@
         </div>
     </div>
 
-    <!-- Active Trainers Accounts -->
     <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
         <div class="flex justify-between items-center mb-4">
             <div class="flex items-center space-x-2">
@@ -187,7 +178,6 @@
         </div>
     </div>
 
-    <!-- Active QAT Accounts -->
     <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
         <div class="flex justify-between items-center mb-4">
             <div class="flex items-center space-x-2">
@@ -211,11 +201,10 @@
         </div>
     </div>
 
-    <!-- QAT Performance & Retake Management (With View Answers & Retake Action) -->
     <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 space-y-6">
         <div>
-            <h2 class="text-xl font-bold text-stone-900">QAT Performance &amp; Quiz Review</h2>
-            <p class="text-stone-500 text-sm mt-1">Review QAT completion scores, examine student answers, and manage retake access.</p>
+            <h2 class="text-xl font-bold text-stone-900">QAT Performance &amp; Retake Management</h2>
+            <p class="text-stone-500 text-sm mt-1">Review QAT completion scores, examine answers, and manage course retake permissions.</p>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
@@ -244,37 +233,12 @@
                     <th class="p-3">COURSE TITLE</th>
                     <th class="p-3 font-bold text-blue-600">SCORE (%)</th>
                     <th class="p-3">STATUS</th>
-                    <th class="p-3 text-center">QUIZ ANSWERS</th>
-                    <th class="p-3 text-center">RETAKE ACTION</th>
+                    <th class="p-3 text-center">RETAKE &amp; ANSWERS</th>
                 </tr></thead>
                 <tbody id="super-score-tbody" class="divide-y divide-stone-100 text-stone-700"></tbody>
             </table>
         </div>
     </div>
-</div>
-
-<!-- =========================================================================
-     VIEW ANSWERS MODAL FOR HEAD & GENERAL ADMIN (GREEN = CORRECT, RED = WRONG)
-     ========================================================================= -->
-<div id="review-modal" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-[70]">
-  <div class="bg-white rounded-2xl max-w-2xl w-full p-6 sm:p-8 shadow-2xl max-h-[85vh] overflow-y-auto custom-scroll space-y-6 relative">
-    <div class="border-b pb-4 flex justify-between items-start">
-      <div>
-        <span class="text-xs font-bold uppercase tracking-wider text-blue-600 bg-blue-50 px-2.5 py-1 rounded-full">Quiz Submission Review</span>
-        <h3 id="modal-review-qat-name" class="text-xl font-bold text-stone-900 mt-2">QAT Name</h3>
-        <p id="modal-review-course-name" class="text-xs text-stone-500 mt-0.5">Course Name</p>
-      </div>
-      <div id="modal-review-score-badge" class="text-right"></div>
-    </div>
-
-    <div id="modal-review-questions-list" class="space-y-5"></div>
-
-    <div class="border-t pt-4 flex justify-end">
-      <button type="button" onclick="closeReviewModal()" class="px-5 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-semibold rounded-xl transition">Close</button>
-    </div>
-
-    <button onclick="closeReviewModal()" class="absolute top-4 right-4 text-gray-400 hover:text-gray-600 text-xl font-bold">&times;</button>
-  </div>
 </div>
 
 <!-- Role Handover Modal -->
@@ -284,7 +248,6 @@
             <h3 class="text-xl font-bold text-stone-900">Head Role Handover</h3>
             <p id="handover-subtitle" class="text-xs text-stone-500 mt-1">General Admin හෝ Department Head තනතුර වෙනත් සුදුසු නිලධාරියෙකුට පැවරීම.</p>
         </div>
-
         <form id="handover-form" class="space-y-4">
             <div>
                 <label class="block text-xs font-semibold uppercase tracking-wider text-stone-700 mb-1">Select Successor (නව ප්‍රධානියා) <span class="text-rose-500">*</span></label>
@@ -292,7 +255,6 @@
                     <option value="" disabled selected>පැවරිය යුතු පුද්ගලයා තෝරන්න</option>
                 </select>
             </div>
-
             <div>
                 <label class="block text-xs font-semibold uppercase tracking-wider text-stone-700 mb-1">Action for Outgoing Account <span class="text-rose-500">*</span></label>
                 <select id="handover-outgoing-action" required class="w-full px-4 py-2.5 text-sm border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 bg-white">
@@ -300,20 +262,16 @@
                     <option value="demote">Demote to Trainer (පුහුණුකරු තනතුරට මාරු කරන්න)</option>
                 </select>
             </div>
-
             <div>
                 <label class="block text-xs font-semibold uppercase tracking-wider text-stone-700 mb-1">Confirm with Your Password <span class="text-rose-500">*</span></label>
                 <input type="password" id="handover-password" required placeholder="තහවුරු කිරීමට ඔබගේ Password එක ගසන්න" class="w-full px-4 py-2.5 text-sm border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500">
             </div>
-
             <p id="handover-error" class="text-xs text-rose-600 font-semibold hidden"></p>
-
             <div class="flex justify-end gap-2 pt-2 border-t">
                 <button type="button" onclick="closeHandoverModal()" class="px-4 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-semibold rounded-xl transition">Cancel</button>
                 <button type="submit" id="handover-submit-btn" class="px-5 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-xl shadow-sm transition">Transfer Ownership &amp; Logout</button>
             </div>
         </form>
-
         <button onclick="closeHandoverModal()" class="absolute top-4 right-4 text-gray-400 hover:text-gray-600 text-xl font-bold">&times;</button>
     </div>
 </div>
@@ -342,19 +300,45 @@
     </div>
 </div>
 
+<!-- View Quiz Answers Modal (Wrong in Red, Correct in Green) -->
+<div id="answers-modal" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-[80] flex items-center justify-center p-4">
+  <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[88vh] flex flex-col shadow-2xl overflow-hidden">
+    <div class="px-6 py-4 border-b border-stone-100 flex justify-between items-start gap-4">
+      <div>
+        <h3 id="ans-modal-title" class="text-lg font-bold text-stone-900">Quiz Answers Review</h3>
+        <p id="ans-modal-sub" class="text-xs text-stone-500 mt-0.5"></p>
+      </div>
+      <button onclick="closeAnswersModal()" class="text-stone-400 hover:text-stone-700 text-2xl font-bold leading-none">&times;</button>
+    </div>
+    <div id="ans-modal-body" class="p-6 overflow-y-auto custom-scroll space-y-4"></div>
+    <div class="px-6 py-3 border-t border-stone-100 bg-stone-50 flex justify-end">
+      <button onclick="closeAnswersModal()" class="px-4 py-2 bg-stone-200 hover:bg-stone-300 text-stone-800 rounded-xl text-xs font-semibold transition">Close</button>
+    </div>
+  </div>
+</div>
+
 <script>
     const supabaseClient = window.LMS.db;
     let globalCoursesData = [], globalQatsData = [], globalAdminsData = [], globalCompletedData = [];
     let filteredScoreData = [];
+    let attemptCounts = new Map();
+    let retakeLogsMap = new Set();
     let loggedSuperAdminDept = 'General';
+    let isGeneralAdmin = true;
     let currentSessionUser = null;
 
     function esc(v) { return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-    const pctOf = r => {
-        const sc = Number(r.score), tot = Number(r.total_marks);
-        return (r.score == null || isNaN(sc) || !(tot > 0)) ? null : Math.round(sc / tot * 1000) / 10;
-    };
-    const badge = (txt, cls) => `<span class="px-2.5 py-1 text-xs font-semibold ${cls} rounded-full">${esc(txt)}</span>`;
+
+    function isRetakeEntry(r) {
+        const key = `${String(r.gid).trim()}::${String(r.course_id).trim()}`;
+        return (attemptCounts.get(key) || 1) > 1 || (!r.retake_allowed && retakeLogsMap.has(key));
+    }
+
+    function getStatusBadgeHtml(r) {
+        if (r.retake_allowed) return '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700">Retake Pending</span>';
+        if (r.passed === false || String(r.status || '').toLowerCase() === 'failed') return '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-rose-600">Failed</span>';
+        return '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-600">Passed</span>';
+    }
 
     document.addEventListener('DOMContentLoaded', async () => {
         LMS.renderSidebar();
@@ -363,19 +347,20 @@
             currentSessionUser = s?.user;
             if (s && s.name) document.getElementById('welcome-name').textContent = s.name;
             loggedSuperAdminDept = currentSessionUser?.department || 'General';
+            isGeneralAdmin = !loggedSuperAdminDept || loggedSuperAdminDept === 'General' || loggedSuperAdminDept === 'All';
 
-            const badgeEl = document.getElementById('super-dept-badge');
+            const badge = document.getElementById('super-dept-badge');
             const mainTitle = document.getElementById('dashboard-main-title');
-            if (badgeEl) {
-                if (loggedSuperAdminDept === 'General' || loggedSuperAdminDept === 'All') {
-                    badgeEl.textContent = 'Scope: All Departments (General Admin)';
-                    badgeEl.className = 'px-2.5 py-0.5 text-xs font-semibold rounded-full bg-purple-100 text-purple-800 border border-purple-200';
+            if (badge) {
+                if (isGeneralAdmin) {
+                    badge.textContent = 'Scope: All Departments (General Admin)';
+                    badge.className = 'px-2.5 py-0.5 text-xs font-semibold rounded-full bg-purple-100 text-purple-800 border border-purple-200';
                     if (mainTitle) mainTitle.textContent = "General Admin Dashboard";
                     document.getElementById('general-retake-audit-section').classList.remove('hidden');
                     loadRetakeAuditLogs();
                 } else {
-                    badgeEl.textContent = `Scope: ${loggedSuperAdminDept} Department Head`;
-                    badgeEl.className = 'px-2.5 py-0.5 text-xs font-semibold rounded-full bg-blue-100 text-blue-800 border border-blue-200';
+                    badge.textContent = `Scope: ${loggedSuperAdminDept} Department Head`;
+                    badge.className = 'px-2.5 py-0.5 text-xs font-semibold rounded-full bg-blue-100 text-blue-800 border border-blue-200';
                     if (mainTitle) mainTitle.textContent = `${loggedSuperAdminDept} Head Dashboard`;
                 }
             }
@@ -387,42 +372,65 @@
 
     async function fetchSuperAdminDataFromDB() {
         try {
-            // 1. Fetch Admins
-            const aRes = await supabaseClient.from('admins').select('*');
+            const [aRes, cRes, qRes, ccRes, attRes, rLogRes] = await Promise.all([
+                supabaseClient.from('admins').select('*'),
+                supabaseClient.from('courses').select('*'),
+                supabaseClient.from('qats').select('*'),
+                supabaseClient.from('qat_completed_courses').select('*'),
+                supabaseClient.from('qat_quiz_attempts').select('gid, course_id'),
+                supabaseClient.from('retake_audit_logs').select('qat_gid, course_id')
+            ]);
+
+            attemptCounts = new Map();
+            (attRes.data || []).forEach(a => {
+                if (a.gid && a.course_id) {
+                    const k = `${String(a.gid).trim()}::${String(a.course_id).trim()}`;
+                    attemptCounts.set(k, (attemptCounts.get(k) || 0) + 1);
+                }
+            });
+
+            retakeLogsMap = new Set();
+            (rLogRes.data || []).forEach(l => {
+                if (l.qat_gid && l.course_id) retakeLogsMap.add(`${String(l.qat_gid).trim()}::${String(l.course_id).trim()}`);
+            });
+
+            const deptLower = loggedSuperAdminDept.toLowerCase();
             const allAdmins = aRes.data || [];
-            
-            if (loggedSuperAdminDept !== 'General' && loggedSuperAdminDept !== 'All') {
-                globalAdminsData = allAdmins.filter(a => (a.department || 'Training').toLowerCase() === loggedSuperAdminDept.toLowerCase());
-            } else {
-                globalAdminsData = allAdmins;
-            }
+            globalAdminsData = isGeneralAdmin ? allAdmins : allAdmins.filter(a => (a.department || 'Training').toLowerCase() === deptLower);
 
-            // 2. Fetch Courses
-            const cRes = await supabaseClient.from('courses').select('*');
+            const scopedAdminGids = new Set(globalAdminsData.map(a => String(a.admin_g_id || '').trim().toLowerCase()));
             const allCourses = cRes.data || [];
-            if (loggedSuperAdminDept !== 'General' && loggedSuperAdminDept !== 'All') {
-                const adminGids = new Set(globalAdminsData.map(a => String(a.admin_g_id)));
-                globalCoursesData = allCourses.filter(c => adminGids.has(String(c.created_by)));
-            } else {
-                globalCoursesData = allCourses;
-            }
+            const allCourseById = new Map(allCourses.map(c => [String(c.id), c]));
 
-            // 3. Fetch legitimate QATs
-            const qRes = await supabaseClient.from('qats').select('*');
-            globalQatsData = qRes.data || [];
-            const legitimateQatGids = new Set(globalQatsData.map(q => String(q.qat_g_id)));
+            globalCoursesData = isGeneralAdmin
+                ? allCourses
+                : allCourses.filter(c => (c.department || '').toLowerCase() === deptLower || scopedAdminGids.has(String(c.created_by || '').trim().toLowerCase()));
 
-            // 4. Fetch Completed Courses
-            const courseIds = new Set(globalCoursesData.map(c => String(c.id)));
-            const ccRes = await supabaseClient.from('qat_completed_courses').select('*');
+            const scopedCourseIds = new Set(globalCoursesData.map(c => String(c.id)));
             const allCc = ccRes.data || [];
 
-            // Filter legitimate QATs & department scope
-            if (loggedSuperAdminDept !== 'General' && loggedSuperAdminDept !== 'All') {
-                globalCompletedData = allCc.filter(c => legitimateQatGids.has(String(c.gid)) && courseIds.has(String(c.course_id)));
-            } else {
-                globalCompletedData = allCc.filter(c => legitimateQatGids.has(String(c.gid)));
-            }
+            globalCompletedData = isGeneralAdmin
+                ? allCc
+                : allCc.filter(c => {
+                    const activeCourse = allCourseById.get(String(c.course_id));
+                    if (!activeCourse) return false;
+                    if (c.course_name && activeCourse.name) {
+                        if (c.course_name.trim().toLowerCase() !== activeCourse.name.trim().toLowerCase()) return false;
+                    }
+                    return scopedCourseIds.has(String(c.course_id)) ||
+                        scopedAdminGids.has(String(c.admin_g_id || '').trim().toLowerCase()) ||
+                        (c.department || '').toLowerCase() === deptLower;
+                });
+
+            const scopedCompletedGids = new Set(globalCompletedData.map(c => String(c.gid)));
+            const allQats = qRes.data || [];
+            globalQatsData = isGeneralAdmin
+                ? allQats
+                : allQats.filter(q =>
+                    (q.department || '').toLowerCase() === deptLower ||
+                    scopedAdminGids.has(String(q.registered_via_admin || '').trim().toLowerCase()) ||
+                    scopedCompletedGids.has(String(q.qat_g_id))
+                );
 
             const cCount = document.getElementById('total-courses-count'); if (cCount) cCount.textContent = globalCoursesData.length;
             const aCount = document.getElementById('total-admins-count'); if (aCount) aCount.textContent = globalAdminsData.length;
@@ -431,7 +439,8 @@
             renderActiveAdminTable();
             renderActiveQatTable();
             populateSuperDropdowns();
-            renderScoreTable(globalCompletedData);
+            filteredScoreData = [...globalCompletedData];
+            renderScoreTable(filteredScoreData);
         } catch (err) {
             console.error('Fetch error:', err);
         }
@@ -442,12 +451,10 @@
         const countBadge = document.getElementById('active-admin-count');
         if (countBadge) countBadge.textContent = globalAdminsData.length;
         if (!tbody) return;
-
-        if (!globalAdminsData || globalAdminsData.length === 0) {
+        if (!globalAdminsData.length) {
             tbody.innerHTML = `<tr><td colspan="4" class="py-6 text-center text-stone-400 text-sm">කිසිදු Trainer ගිණුමක් හමු නොවීය (No trainer accounts found)</td></tr>`;
             return;
         }
-
         tbody.innerHTML = globalAdminsData.slice(0, 10).map(a => `
             <tr class="hover:bg-gray-50/50">
                 <td class="py-3 px-2 font-mono text-xs font-semibold text-stone-700">${esc(a.admin_g_id || a.id || '-')}</td>
@@ -463,12 +470,10 @@
         const countBadge = document.getElementById('active-qat-count');
         if (countBadge) countBadge.textContent = globalQatsData.length;
         if (!tbody) return;
-
-        if (!globalQatsData || globalQatsData.length === 0) {
+        if (!globalQatsData.length) {
             tbody.innerHTML = `<tr><td colspan="4" class="py-6 text-center text-stone-400 text-sm">කිසිදු QAT ගිණුමක් හමු නොවීය (No QAT accounts found)</td></tr>`;
             return;
         }
-
         tbody.innerHTML = globalQatsData.slice(0, 10).map(q => `
             <tr class="hover:bg-gray-50/50">
                 <td class="py-3 px-2 font-mono text-xs font-semibold text-stone-700">${esc(q.qat_g_id || q.gid || '-')}</td>
@@ -479,170 +484,162 @@
         `).join('');
     }
 
-    /* Render QAT Scores Table with View Answers & Retake Action */
     function renderScoreTable(data) {
         const tbody = document.getElementById('super-score-tbody');
         if (!tbody) return;
-
         if (!data || !data.length) {
-            tbody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-stone-400 text-xs">No completion records found in this scope.</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-stone-400 text-xs">No completion records found in this scope.</td></tr>`;
             return;
         }
-
         tbody.innerHTML = data.map(r => {
-            const p = pctOf(r);
-            const isPassed = r.passed === true || String(r.status).toLowerCase() === 'passed' || (p !== null && p >= 50);
-            const resBadge = isPassed
-                ? `<span class="px-2.5 py-1 text-xs font-semibold bg-emerald-50 text-emerald-600 rounded-full">Passed</span>`
-                : `<span class="px-2.5 py-1 text-xs font-semibold bg-rose-50 text-rose-600 rounded-full">Failed</span>`;
-
-            const isRetakeActive = r.retake_allowed === true;
-            const retakeBtn = isRetakeActive
+            const retake = isRetakeEntry(r);
+            const cidHtml = `<span>${esc(r.course_id)}</span>${retake ? `<span> (R)</span><span class="ml-1.5 px-1.5 py-0.5 text-[10px] font-bold bg-purple-100 text-purple-700 border border-purple-200 rounded font-sans">Retake</span>` : ''}`;
+            const retakeBtn = r.retake_allowed === true
                 ? `<span class="px-2.5 py-1 text-xs font-semibold bg-emerald-50 text-emerald-700 rounded-lg border border-emerald-200">Retake Allowed</span>`
                 : `<button onclick="grantRetakeAccess('${esc(r.id)}', '${esc(r.gid)}', '${esc(r.qat_name || 'QAT')}', '${esc(r.course_id)}', '${esc(r.course_name || '')}')" class="px-2.5 py-1 text-xs font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg transition">Allow Retake</button>`;
 
             return `
             <tr class="hover:bg-stone-50">
                 <td class="p-3 font-mono text-xs font-semibold">${esc(r.gid)}</td>
-                <td class="p-3 font-mono text-xs text-blue-600">${esc(r.course_id)}</td>
+                <td class="p-3 font-mono text-xs text-blue-600">${cidHtml}</td>
                 <td class="p-3 text-xs font-medium">${esc(r.course_name)}</td>
                 <td class="p-3 font-bold text-xs text-blue-600">${r.score != null ? Math.round(r.score / (r.total_marks || 1) * 100) + '%' : '-'}</td>
-                <td class="p-3 text-xs">${resBadge}</td>
+                <td class="p-3 text-xs">${getStatusBadgeHtml(r)}</td>
                 <td class="p-3 text-center">
-                    <button onclick="openReviewModal('${esc(r.id)}')" class="px-2.5 py-1 text-xs font-semibold text-blue-600 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition flex items-center justify-center gap-1 mx-auto">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
-                        <span>View Answers</span>
-                    </button>
+                    <div class="inline-flex flex-wrap items-center justify-center gap-1.5">
+                        <button onclick="openAnswersModal('${esc(r.id)}')" class="px-2.5 py-1 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition">📝 View Answers</button>
+                        ${retakeBtn}
+                    </div>
                 </td>
-                <td class="p-3 text-center">${retakeBtn}</td>
             </tr>`;
         }).join('');
     }
 
-    /* =========================================================================
-       VIEW ANSWERS MODAL (FOR GENERAL ADMIN & DEPARTMENT HEAD)
-       ========================================================================= */
-    async function openReviewModal(recordId) {
-        const record = globalCompletedData.find(d => String(d.id) === String(recordId));
-        if (!record) return alert('Record not found.');
+    async function openAnswersModal(recordId) {
+        const rec = globalCompletedData.find(d => String(d.id) === String(recordId));
+        if (!rec) return;
 
-        const modal = document.getElementById('review-modal');
-        document.getElementById('modal-review-qat-name').textContent = `${record.qat_name || 'QAT'} (${record.gid})`;
-        document.getElementById('modal-review-course-name').textContent = `[${record.course_id}] ${record.course_name} • Completed: ${record.complete_date || '-'}`;
+        const modal = document.getElementById('answers-modal');
+        const title = document.getElementById('ans-modal-title');
+        const sub = document.getElementById('ans-modal-sub');
+        const body = document.getElementById('ans-modal-body');
 
-        const scorePct = pctOf(record);
-        const isPassed = record.passed === true || String(record.status).toLowerCase() === 'passed' || (scorePct !== null && scorePct >= 50);
-        const resultBadge = isPassed
-            ? `<span class="px-3 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full font-bold text-xs">Passed ✓ (${scorePct}%)</span>`
-            : `<span class="px-3 py-1 bg-rose-50 text-rose-700 border border-rose-200 rounded-full font-bold text-xs">Failed ✗ (${scorePct}%)</span>`;
-
-        document.getElementById('modal-review-score-badge').innerHTML = `
-            <div class="text-sm font-bold text-stone-800">${record.score || 0} / ${record.total_marks || 0} Marks</div>
-            <div class="mt-1">${resultBadge}</div>
-        `;
-
-        const listContainer = document.getElementById('modal-review-questions-list');
-        listContainer.innerHTML = `<p class="text-center text-xs text-stone-400 py-4">Loading questions...</p>`;
+        title.textContent = `${rec.course_id} — ${rec.course_name || 'Quiz Answers Review'}`;
+        sub.textContent = `QAT: ${rec.qat_name || 'QAT'} (${rec.gid}) • Score: ${rec.score ?? '-'} / ${rec.total_marks ?? '-'}`;
+        body.innerHTML = '<div class="py-8 text-center text-stone-400 text-sm">ප්‍රශ්න සහ පිළිතුරු පූරණය වෙමින් පවතී...</div>';
         modal.classList.remove('hidden');
 
-        let breakdown = record.quiz_breakdown;
+        try {
+            const { data: courseRow } = await supabaseClient.from('courses').select('final_quizzes').eq('id', rec.course_id).maybeSingle();
+            const questions = Array.isArray(courseRow?.final_quizzes) ? courseRow.final_quizzes : [];
 
-        // Fallback: If not in record, fetch course final_quizzes
-        if (!breakdown || !Array.isArray(breakdown) || !breakdown.length) {
+            let userAnswers = {};
             try {
-                const { data: cData } = await supabaseClient.from('courses').select('final_quizzes').eq('id', record.course_id).single();
-                const fQuizzes = cData?.final_quizzes || [];
-                if (fQuizzes.length) {
-                    breakdown = fQuizzes.map(q => ({
-                        question: q.question,
-                        options: q.options,
-                        image_url: q.image_url,
-                        marks: q.marks,
-                        correct_answer: q.answer,
-                        student_answer: null,
-                        is_correct: null
-                    }));
+                const raw = localStorage.getItem(`gss_quiz_answers_${rec.gid}_${rec.course_id}`)
+                    || localStorage.getItem(`gss_quiz_answers_${rec.course_id}`);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && typeof parsed === 'object') userAnswers = parsed;
                 }
-            } catch (e) {
-                console.warn(e);
+            } catch (e) {}
+
+            if (Object.keys(userAnswers).length === 0) {
+                const { data: attRows } = await supabaseClient.from('qat_quiz_attempts').select('*')
+                    .eq('gid', rec.gid).eq('course_id', rec.course_id)
+                    .order('created_at', { ascending: false }).limit(5);
+                for (const a of (attRows || [])) {
+                    if (a && a.answers && typeof a.answers === 'object' && Object.keys(a.answers).length > 0) {
+                        userAnswers = a.answers;
+                        break;
+                    }
+                }
             }
-        }
 
-        if (!breakdown || !breakdown.length) {
-            listContainer.innerHTML = `
-                <div class="p-6 bg-stone-50 rounded-xl text-center text-stone-500 text-xs">
-                    මෙම පාඨමාලාවට Quiz ප්‍රශ්න අමුණා නොමැත.
-                </div>
-            `;
-            return;
-        }
+            if (!questions.length) {
+                body.innerHTML = '<div class="p-6 bg-stone-50 rounded-xl border text-center text-sm text-stone-500">මෙම පාඨමාලාව සඳහා Quiz ප්‍රශ්න හමු නොවීය.</div>';
+                return;
+            }
 
-        listContainer.innerHTML = breakdown.map((item, idx) => {
-            const isRight = item.is_correct === true;
-            const isWrong = item.is_correct === false;
-            const studentAns = (item.student_answer || '').trim().toUpperCase();
-            const correctAns = (item.correct_answer || '').trim().toUpperCase();
-            const options = item.options || {};
+            const hasPicked = Object.keys(userAnswers).length > 0;
+            let correctCnt = 0, wrongCnt = 0;
+            if (hasPicked) {
+                questions.forEach(q => {
+                    const ck = String(q.answer || '').trim().toUpperCase();
+                    const up = String(userAnswers[q.question] || '').trim().toUpperCase();
+                    if (ck && up === ck) correctCnt++;
+                    else if (ck) wrongCnt++;
+                });
+            }
 
-            let borderStyle = 'border-stone-200 bg-stone-50/30';
-            if (isRight) borderStyle = 'border-emerald-200 bg-emerald-50/20';
-            if (isWrong) borderStyle = 'border-rose-200 bg-rose-50/20';
-
-            return `
-                <div class="p-4 rounded-xl border ${borderStyle} space-y-3">
-                    <div class="flex justify-between items-start gap-2">
-                        <p class="text-xs font-bold text-stone-900 leading-snug">
-                            <span class="text-stone-500">Q${idx + 1}.</span> ${esc(item.question)}
-                        </p>
-                        <span class="text-[10px] font-bold px-2 py-0.5 rounded ${isRight ? 'bg-emerald-100 text-emerald-800' : isWrong ? 'bg-rose-100 text-rose-800' : 'bg-stone-100 text-stone-700'}">
-                            ${isRight ? `+${item.marks || 1} mark` : isWrong ? '0 mark' : `${item.marks || 1} mark(s)`}
-                        </span>
+            const legend = `
+                <div class="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-stone-50 border border-stone-200 text-xs">
+                    <div class="flex flex-wrap items-center gap-4">
+                        <span class="inline-flex items-center gap-1.5 font-semibold text-emerald-700"><span class="w-3 h-3 rounded-full bg-emerald-500 inline-block"></span> නිවැරදි පිළිතුර (Correct Answer)</span>
+                        <span class="inline-flex items-center gap-1.5 font-semibold text-rose-700"><span class="w-3 h-3 rounded-full bg-rose-500 inline-block"></span> වැරදුණු පිළිතුර (Wrong Answer)</span>
                     </div>
+                    ${hasPicked ? `<div class="font-semibold text-stone-700"><span class="text-emerald-700">නිවැරදි: ${correctCnt}</span> <span class="mx-2 text-stone-300">|</span> <span class="text-rose-700">වැරදි: ${wrongCnt}</span></div>` : ''}
+                </div>
+                ${!hasPicked ? '<div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800">මෙම උත්සාහයේ තේරූ පිළිතුරු සටහන් වී නොමැති බැවින් නිවැරදි පිළිතුරු කොළ පැහැයෙන් පෙන්වයි.</div>' : ''}
+            `;
 
-                    ${item.image_url ? `
-                        <div class="max-h-40 overflow-hidden rounded-lg border border-stone-200 bg-white inline-block">
-                            <img src="${esc(item.image_url)}" alt="Question Image" class="max-h-36 object-contain p-1">
+            const cardsHtml = questions.map((q, idx) => {
+                const marks = Number(q.marks) > 0 ? Number(q.marks) : 1;
+                const ck = String(q.answer || '').trim().toUpperCase();
+                const up = String(userAnswers[q.question] || '').trim().toUpperCase();
+                const isCorrect = hasPicked && up && ck && up === ck;
+                const isWrong = hasPicked && up && ck && up !== ck;
+                const isSkipped = hasPicked && !up;
+
+                const cardBoxCls = (isWrong || isSkipped) ? 'bg-rose-50/30 border-rose-200' : isCorrect ? 'bg-emerald-50/30 border-emerald-200' : 'bg-stone-50 border-stone-200';
+                const statusPill = hasPicked
+                    ? `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${isCorrect ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">${isCorrect ? '✓ නිවැරදියි' : isSkipped ? '! පිළිතුරු දී නැත' : '✗ වැරදියි'}</span>`
+                    : '';
+
+                const optsHtml = ['A', 'B', 'C', 'D'].map(k => {
+                    const txt = q.options?.[k];
+                    if (txt == null || txt === '') return '';
+                    const isThisCorrect = k === ck;
+                    const isThisUserWrong = hasPicked && k === up && up !== ck;
+                    const isThisUserCorrect = hasPicked && k === up && up === ck;
+
+                    let rowCls = 'bg-white border-stone-200 text-stone-700';
+                    let badgeEl = '';
+                    if (isThisCorrect) {
+                        rowCls = 'bg-emerald-50 border-emerald-500 text-emerald-950 font-semibold ring-1 ring-emerald-400';
+                        badgeEl = `<span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-600 text-white whitespace-nowrap">${isThisUserCorrect ? '✓ තේරූ පිළිතුර (නිවැරදියි)' : '✓ නිවැරදි පිළිතුර'}</span>`;
+                    } else if (isThisUserWrong) {
+                        rowCls = 'bg-rose-50 border-rose-500 text-rose-950 font-semibold ring-1 ring-rose-400';
+                        badgeEl = `<span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-rose-600 text-white whitespace-nowrap">✗ තේරූ පිළිතුර (වැරදියි)</span>`;
+                    }
+
+                    return `<div class="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl border ${rowCls}"><span><b>${k})</b> ${esc(txt)}</span>${badgeEl}</div>`;
+                }).join('');
+
+                return `
+                    <div class="p-5 rounded-2xl border space-y-3 ${cardBoxCls}">
+                        <div class="flex flex-wrap justify-between items-start gap-2">
+                            <h4 class="text-sm font-bold text-stone-900">Q${idx + 1}: ${esc(q.question)}</h4>
+                            <div class="flex items-center gap-2">
+                                ${statusPill}
+                                <span class="text-xs font-semibold px-2 py-0.5 bg-blue-100 text-blue-700 rounded-md">${hasPicked ? (isCorrect ? marks : 0) : marks} / ${marks} mark(s)</span>
+                            </div>
                         </div>
-                    ` : ''}
-
-                    <!-- Options Grid: Correct in Green, Wrong in Red -->
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs pt-1">
-                        ${['A', 'B', 'C', 'D'].map(k => {
-                            const optText = options[k] || '';
-                            const isSelected = (studentAns === k);
-                            const isTheCorrect = (correctAns === k);
-
-                            let boxClass = "border-stone-200 bg-white text-stone-700";
-                            let badgeHtml = "";
-
-                            if (isTheCorrect) {
-                                // 🟢 CORRECT ANSWER: BRIGHT GREEN BOX
-                                boxClass = "border-emerald-500 bg-emerald-500 text-white font-bold shadow-sm";
-                                badgeHtml = `<span class="px-2 py-0.5 bg-white text-emerald-800 text-[10px] font-black rounded-full uppercase">✓ Correct Answer</span>`;
-                            } else if (isSelected && !isTheCorrect) {
-                                // 🔴 STUDENT'S WRONG ANSWER: BRIGHT RED BOX
-                                boxClass = "border-rose-500 bg-rose-500 text-white font-bold shadow-sm";
-                                badgeHtml = `<span class="px-2 py-0.5 bg-white text-rose-800 text-[10px] font-black rounded-full uppercase">✗ Student's Wrong Choice</span>`;
-                            }
-
-                            return `
-                                <div class="p-3 rounded-xl border-2 ${boxClass} flex justify-between items-center transition">
-                                    <span><b class="mr-1">${k})</b> ${esc(optText)}</span>
-                                    ${badgeHtml}
-                                </div>
-                            `;
-                        }).join('')}
+                        ${q.image_url ? `<div class="rounded-xl overflow-hidden border border-stone-200 bg-white flex items-center justify-center max-h-60"><img src="${esc(q.image_url)}" alt="Question" class="w-full h-full object-contain max-h-56 p-2"></div>` : ''}
+                        <div class="space-y-2 text-sm">${optsHtml}</div>
                     </div>
-                </div>
-            `;
-        }).join('');
+                `;
+            }).join('');
+
+            body.innerHTML = legend + cardsHtml;
+        } catch (e) {
+            body.innerHTML = `<div class="p-4 text-rose-600 text-sm">Error loading answers: ${esc(e.message)}</div>`;
+        }
     }
 
-    function closeReviewModal() {
-        document.getElementById('review-modal').classList.add('hidden');
+    function closeAnswersModal() {
+        document.getElementById('answers-modal').classList.add('hidden');
     }
 
-    /* Head & General Admin Grant Retake */
     async function grantRetakeAccess(recordId, qatGid, qatName, courseId, courseName) {
         if (!confirm(`QAT (${qatName} - ${qatGid}) ට මෙම Course (${courseId}) එක නැවත (Retake) කිරීමට අවසර දීමට ඔබට සහතිකද?\n\nමෙම ක්‍රියාව General Admin ගේ Audit වාර්තාවේ සටහන් වේ.`)) return;
 
@@ -651,10 +648,9 @@
                 .from('qat_completed_courses')
                 .update({ retake_allowed: true, passed: false })
                 .eq('id', recordId);
-
             if (updErr) throw updErr;
 
-            const myRoleLabel = loggedSuperAdminDept === 'General' ? 'General Admin' : `${loggedSuperAdminDept} Head`;
+            const myRoleLabel = isGeneralAdmin ? 'General Admin' : `${loggedSuperAdminDept} Head`;
             await supabaseClient.from('retake_audit_logs').insert([{
                 super_admin_gid: currentSessionUser?.super_admin_g_id || currentSessionUser?.gid || 'Head',
                 super_admin_name: `${currentSessionUser?.super_admin_name || currentSessionUser?.name || 'Admin'} (${myRoleLabel})`,
@@ -672,7 +668,6 @@
         }
     }
 
-    /* Live Load Audit Logs for General Admin */
     async function loadRetakeAuditLogs() {
         const tbody = document.getElementById('retake-audit-tbody');
         try {
@@ -713,10 +708,12 @@
 
     function applySuperScoreFilters() {
         const selQat = document.getElementById('super-filter-qat-gid').value.trim();
+        const selAdmin = document.getElementById('super-filter-admin-gid').value.trim();
         const selCourse = document.getElementById('super-filter-course-id').value.trim();
 
         let data = [...globalCompletedData];
         if (selQat) data = data.filter(d => d.gid === selQat);
+        if (selAdmin) data = data.filter(d => String(d.admin_g_id || '') === selAdmin);
         if (selCourse) data = data.filter(d => String(d.course_id) === selCourse);
 
         filteredScoreData = data;
@@ -727,19 +724,25 @@
         document.getElementById('super-filter-qat-gid').value = '';
         document.getElementById('super-filter-admin-gid').value = '';
         document.getElementById('super-filter-course-id').value = '';
-        renderScoreTable(globalCompletedData);
+        filteredScoreData = [...globalCompletedData];
+        renderScoreTable(filteredScoreData);
     }
 
     function downloadSuperExcel() {
         const data = filteredScoreData.length ? filteredScoreData : globalCompletedData;
         if (!data.length) return alert('No records to export.');
-        const rows = data.map(i => ({
-            'QAT G ID': i.gid,
-            'Course ID': i.course_id,
-            'Course Title': i.course_name,
-            'Score (%)': i.score != null ? Math.round(i.score / (i.total_marks || 1) * 100) + '%' : '-',
-            'Status': i.status || 'Completed'
-        }));
+        const rows = data.map(i => {
+            const retake = isRetakeEntry(i);
+            const st = i.retake_allowed ? 'Retake Pending' : (i.passed === false || String(i.status || '').toLowerCase() === 'failed') ? 'Failed' : 'Passed';
+            return {
+                'QAT G ID': i.gid,
+                'Course ID': retake ? `${i.course_id} (R)` : i.course_id,
+                'Course Title': i.course_name,
+                'Attempt': retake ? 'Retake' : 'Initial',
+                'Score (%)': i.score != null ? Math.round(i.score / (i.total_marks || 1) * 100) + '%' : '-',
+                'Status': st
+            };
+        });
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Scores');
         XLSX.writeFile(wb, 'QAT_Scores.xlsx');
@@ -756,23 +759,23 @@
         modal.classList.remove('hidden');
 
         try {
-            if (loggedSuperAdminDept === 'General' || loggedSuperAdminDept === 'All') {
+            if (isGeneralAdmin) {
                 subtitle.textContent = 'ඔබ Main General Admin බැවින්, ඕනෑම Department Head කෙනෙකුට හෝ Trainer කෙනෙකුට පූර්ණ General Admin හිමිකාරිත්වය පැවරිය හැක.';
                 const [saRes, admRes] = await Promise.all([
                     supabaseClient.from('super_admin').select('super_admin_g_id, super_admin_name, department').neq('department', 'General'),
                     supabaseClient.from('admins').select('admin_g_id, admin_name, department, email').eq('status', 'Active')
                 ]);
                 let optHtml = '<option value="" disabled selected>පැවරිය යුතු නිලධාරියා තෝරන්න</option><optgroup label="Department Heads">';
-                (saRes.data || []).forEach(sa => { optHtml += `<option value="sa_${sa.super_admin_g_id}">${esc(sa.super_admin_name)} (${sa.super_admin_g_id}) - ${sa.department} Head</option>`; });
+                (saRes.data || []).forEach(sa => { optHtml += `<option value="sa_${esc(sa.super_admin_g_id)}">${esc(sa.super_admin_name)} (${esc(sa.super_admin_g_id)}) - ${esc(sa.department)} Head</option>`; });
                 optHtml += '</optgroup><optgroup label="Active Trainers">';
-                (admRes.data || []).forEach(adm => { optHtml += `<option value="adm_${adm.admin_g_id}">${esc(adm.admin_name)} (${adm.admin_g_id}) - ${adm.department} Trainer</option>`; });
+                (admRes.data || []).forEach(adm => { optHtml += `<option value="adm_${esc(adm.admin_g_id)}">${esc(adm.admin_name)} (${esc(adm.admin_g_id)}) - ${esc(adm.department)} Trainer</option>`; });
                 optHtml += '</optgroup>';
                 select.innerHTML = optHtml;
             } else {
                 subtitle.textContent = `ඔබ ${loggedSuperAdminDept} Department Head බැවින්, ඔබේ Department එකේ Trainer කෙනෙකුට මෙම තනතුර පැවරිය හැක.`;
                 const { data: deptAdmins } = await supabaseClient.from('admins').select('admin_g_id, admin_name, email').eq('department', loggedSuperAdminDept).eq('status', 'Active');
                 let optHtml = '<option value="" disabled selected>ඔබේ Department එකේ Trainer කෙනෙකු තෝරන්න</option>';
-                (deptAdmins || []).forEach(adm => { optHtml += `<option value="adm_${adm.admin_g_id}">${esc(adm.admin_name)} (${adm.admin_g_id})</option>`; });
+                (deptAdmins || []).forEach(adm => { optHtml += `<option value="adm_${esc(adm.admin_g_id)}">${esc(adm.admin_name)} (${esc(adm.admin_g_id)})</option>`; });
                 select.innerHTML = optHtml;
             }
         } catch (e) {
@@ -808,7 +811,7 @@
             }
 
             const [targetType, targetGid] = targetVal.split('_');
-            if (loggedSuperAdminDept === 'General') {
+            if (isGeneralAdmin) {
                 if (targetType === 'sa') {
                     await supabaseClient.from('super_admin').update({ department: 'General' }).eq('super_admin_g_id', targetGid);
                 } else {
@@ -848,6 +851,28 @@
 
     function openPwModal() { document.getElementById('pw-modal').classList.remove('hidden'); document.getElementById('pw-modal').classList.add('flex'); }
     function closePwModal() { document.getElementById('pw-modal').classList.add('hidden'); document.getElementById('pw-modal').classList.remove('flex'); }
+
+    document.getElementById('pw-form').addEventListener('submit', async function(e) {
+        e.preventDefault();
+        const cur = document.getElementById('pw-current').value;
+        const nw = document.getElementById('pw-new').value;
+        const cfm = document.getElementById('pw-confirm').value;
+        const err = document.getElementById('pw-error');
+        err.classList.add('hidden');
+
+        if (nw !== cfm) { err.textContent = 'New passwords do not match.'; err.classList.remove('hidden'); return; }
+        if (String(currentSessionUser?.password || '') !== cur) { err.textContent = 'Current password is incorrect.'; err.classList.remove('hidden'); return; }
+
+        try {
+            const { error } = await supabaseClient.from('super_admin').update({ password: nw, confirm_password: nw }).eq('super_admin_g_id', currentSessionUser.super_admin_g_id);
+            if (error) throw error;
+            alert('Password updated successfully!');
+            closePwModal();
+        } catch (ex) {
+            err.textContent = ex.message;
+            err.classList.remove('hidden');
+        }
+    });
 </script>
 
 <script src="online-watch.js"></script>
