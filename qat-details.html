@@ -210,6 +210,7 @@
     let loadedQatsList = [];
     let loadedCompletedList = [];
     let attemptCountsMap = new Map();
+    let earliestAttemptDatesMap = new Map();
     let retakeLogKeysSet = new Set();
 
     function parseAnswerMap(raw) {
@@ -228,6 +229,15 @@
             if (v != null && String(v).trim() !== '') out[k] = String(v).trim();
         });
         return out;
+    }
+
+    function parseBreakdown(raw) {
+        if (!raw) return [];
+        let val = raw;
+        if (typeof val === 'string') {
+            try { val = JSON.parse(val); } catch (e) { return []; }
+        }
+        return Array.isArray(val) ? val : [];
     }
 
     function resolveOptionKey(rawVal, options) {
@@ -272,7 +282,7 @@
                 supabaseClient.from('qat_completed_courses').select('*').order('complete_date', { ascending: false }),
                 supabaseClient.from('courses').select('id, name, created_by, department'),
                 supabaseClient.from('admins').select('admin_g_id, department'),
-                supabaseClient.from('qat_quiz_attempts').select('gid, course_id'),
+                supabaseClient.from('qat_quiz_attempts').select('gid, course_id, attempted_at'),
                 supabaseClient.from('retake_audit_logs').select('qat_gid, course_id')
             ]);
 
@@ -285,10 +295,16 @@
             const allAdmins = aRes.data || [];
 
             attemptCountsMap = new Map();
+            earliestAttemptDatesMap = new Map();
             (attRes.data || []).forEach(a => {
                 if (a.gid && a.course_id) {
                     const k = `${String(a.gid).trim()}::${String(a.course_id).trim()}`;
                     attemptCountsMap.set(k, (attemptCountsMap.get(k) || 0) + 1);
+                    if (a.attempted_at) {
+                        const d = String(a.attempted_at).slice(0, 10);
+                        const prev = earliestAttemptDatesMap.get(k);
+                        if (!prev || d < prev) earliestAttemptDatesMap.set(k, d);
+                    }
                 }
             });
 
@@ -410,6 +426,10 @@
                     const key = `${String(item.gid).trim()}::${String(item.course_id).trim()}`;
                     const cnt = attemptCountsMap.get(key) || 1;
                     const isRetake = cnt > 1 || (!item.retake_allowed && retakeLogKeysSet.has(key));
+                    const startDate = item.starting_date ||
+                        earliestAttemptDatesMap.get(key) ||
+                        (item.created_at ? String(item.created_at).slice(0, 10) : '') ||
+                        item.complete_date || '-';
 
                     const statusBadge = isRetakePending
                         ? `<span class="px-2.5 py-1 bg-amber-50 text-amber-700 rounded-full text-xs font-semibold">Retake Pending</span>`
@@ -430,9 +450,9 @@
                                 ${isRetake ? '<span class="ml-1.5 px-1.5 py-0.5 text-[10px] font-bold bg-purple-100 text-purple-700 border border-purple-200 rounded font-sans">Retake</span>' : ''}
                             </td>
                             <td class="py-3 px-6 text-stone-700">${esc(item.course_name || '-')}</td>
-                            <td class="py-3 px-6 text-stone-500 text-xs">${esc(item.starting_date || '-')}</td>
-                            <td class="py-3 px-6 text-stone-500 text-xs">${esc(item.complete_date || '-')}</td>
-                            <td class="py-3 px-6">${statusBadge}</td>
+                            <td class="py-3 px-6 text-stone-500 text-xs whitespace-nowrap">${esc(startDate)}</td>
+                            <td class="py-3 px-6 text-stone-500 text-xs whitespace-nowrap">${esc(item.complete_date || '-')}</td>
+                            <td class="py-3 px-6 whitespace-nowrap">${statusBadge}</td>
                             <td class="py-3 px-6 text-center">
                                 <div class="inline-flex flex-wrap items-center justify-center gap-1.5">
                                     <button onclick="openAnswersModal('${esc(item.id)}')" class="text-blue-600 hover:text-blue-800 text-xs font-semibold px-2.5 py-1 bg-blue-50 hover:bg-blue-100 rounded-lg transition">📝 View Answers</button>
@@ -465,23 +485,56 @@
         try {
             const [cRes, ccRes, attRes] = await Promise.all([
                 supabaseClient.from('courses').select('id, name, final_quizzes').eq('id', String(r.course_id)).maybeSingle(),
-                supabaseClient.from('qat_completed_courses').select('*').eq('gid', String(r.gid)).eq('course_id', String(r.course_id)).maybeSingle(),
+                supabaseClient.from('qat_completed_courses').select('*').eq('id', r.id).maybeSingle(),
                 supabaseClient.from('qat_quiz_attempts').select('*').eq('gid', String(r.gid)).eq('course_id', String(r.course_id)).order('id', { ascending: false })
             ]);
 
-            const quizzes = Array.isArray(cRes.data?.final_quizzes) ? cRes.data.final_quizzes : [];
-            let userAnswers = parseAnswerMap(r.answers);
-            if (Object.keys(userAnswers).length === 0 && ccRes.data) {
-                userAnswers = parseAnswerMap(ccRes.data.answers ?? ccRes.data.user_answers ?? ccRes.data.selected_answers);
-            }
-            if (Object.keys(userAnswers).length === 0 && attRes.data?.length) {
-                for (const rowItem of attRes.data) {
-                    const parsed = parseAnswerMap(rowItem.answers ?? rowItem.user_answers ?? rowItem.selected_answers);
-                    if (Object.keys(parsed).length > 0) { userAnswers = parsed; break; }
+            const freshCc = ccRes.data || r;
+            const breakdown = parseBreakdown(freshCc.quiz_breakdown ?? r.quiz_breakdown);
+            let quizzes = [];
+            let userAnswers = {};
+            let hasAns = false;
+
+            if (breakdown.length > 0) {
+                quizzes = breakdown.map(b => ({
+                    question: b.question || '',
+                    image_url: b.image_url || '',
+                    options: b.options || { A: '', B: '', C: '', D: '' },
+                    answer: b.correct_answer || '',
+                    marks: b.marks
+                }));
+                breakdown.forEach((b, idx) => {
+                    const pick = String(b.student_answer ?? '').trim();
+                    if (pick) {
+                        if (b.question) userAnswers[b.question] = pick;
+                        userAnswers[String(idx)] = pick;
+                    }
+                });
+                hasAns = true;
+            } else {
+                quizzes = Array.isArray(cRes.data?.final_quizzes) ? cRes.data.final_quizzes : [];
+                userAnswers = parseAnswerMap(r.answers ?? freshCc.answers ?? freshCc.user_answers ?? freshCc.selected_answers);
+                if (Object.keys(userAnswers).length === 0 && attRes.data?.length) {
+                    for (const rowItem of attRes.data) {
+                        const attBd = parseBreakdown(rowItem.quiz_breakdown);
+                        if (attBd.length > 0) {
+                            attBd.forEach((b, idx) => {
+                                const pick = String(b.student_answer ?? '').trim();
+                                if (pick) {
+                                    if (b.question) userAnswers[b.question] = pick;
+                                    userAnswers[String(idx)] = pick;
+                                }
+                            });
+                            break;
+                        }
+                        const parsed = parseAnswerMap(rowItem.answers ?? rowItem.user_answers ?? rowItem.selected_answers);
+                        if (Object.keys(parsed).length > 0) { userAnswers = parsed; break; }
+                    }
                 }
-            }
-            if (Object.keys(userAnswers).length === 0) {
-                userAnswers = parseAnswerMap(localStorage.getItem(`gss_quiz_answers_${r.gid}_${r.course_id}`));
+                if (Object.keys(userAnswers).length === 0) {
+                    userAnswers = parseAnswerMap(localStorage.getItem(`gss_quiz_answers_${r.gid}_${r.course_id}`));
+                }
+                hasAns = Object.keys(userAnswers).length > 0;
             }
 
             const normMap = new Map();
@@ -493,7 +546,6 @@
                 return String(userAnswers[String(idx)] ?? userAnswers[`q_${idx}`] ?? '').trim();
             };
 
-            const hasAns = Object.keys(userAnswers).length > 0;
             if (!quizzes.length) {
                 body.innerHTML = '<div class="p-6 bg-stone-50 rounded-xl border text-center text-sm text-stone-500">Quiz ප්‍රශ්න හමු නොවීය.</div>';
                 return;
