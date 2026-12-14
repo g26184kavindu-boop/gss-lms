@@ -134,7 +134,7 @@
     if (!session) location.replace('index.html');
     const canSave = session.role === 'qat';
 
-    let course = null, quizzes = [], videoQs = [], steps = [], idx = 0;
+    let course = null, quizzes = [], videoQs = [], steps = [], idx = 0, startedAt = '';
     let videoEnded = false;
     let checkpoints = [];
     let cpQuestionIndices = { 0: 0, 1: 0, 2: 0 };
@@ -217,6 +217,12 @@
     document.getElementById('back-btn').addEventListener('click', () => { if (idx > 0) { idx--; show(); } });
     document.getElementById('next-btn').addEventListener('click', () => {
         if (steps[idx] === 'video' && !videoEnded) return alert('වීඩියෝව සම්පූර්ණයෙන්ම නරඹා අවසන් කළ යුතුය.');
+        if (steps[idx] === 'details' && canSave && session?.gid && course?.id) {
+            if (!startedAt) {
+                startedAt = new Date().toISOString().split('T')[0];
+                try { localStorage.setItem(`gss_course_started_${session.gid}_${course.id}`, startedAt); } catch (e) {}
+            }
+        }
         if (steps[idx] === 'final-quiz') return submitQuiz(false);
         idx++; show();
     });
@@ -289,11 +295,20 @@
                 .maybeSingle();
 
             if (doneRecord) {
+                if (doneRecord.starting_date) {
+                    startedAt = String(doneRecord.starting_date).slice(0, 10);
+                }
                 if (!doneRecord.retake_allowed) {
                     blockedRec = doneRecord;
                 } else {
                     document.getElementById('retake-active-box').classList.remove('hidden');
                 }
+            }
+            if (!startedAt) {
+                try {
+                    const savedStart = localStorage.getItem(`gss_course_started_${session.gid}_${courseId}`);
+                    if (savedStart) startedAt = savedStart;
+                } catch (e) {}
             }
         }
 
@@ -581,7 +596,6 @@
 
             if (rpcErr) throw rpcErr;
 
-            // Save answers locally AND in both DB tables so Trainer, Dept Head & General Admin all see Red/Green answers
             if (session?.gid) {
                 try {
                     localStorage.setItem(
@@ -590,6 +604,8 @@
                     );
                 } catch (e) {}
 
+                const todayStr = new Date().toISOString().split('T')[0];
+                const effectiveStartDate = startedAt || todayStr;
                 try {
                     const [{ data: latestAtt }] = await Promise.all([
                         supabaseClient
@@ -602,7 +618,7 @@
                             .maybeSingle(),
                         supabaseClient
                             .from('qat_completed_courses')
-                            .update({ answers: studentAnswers })
+                            .update({ answers: studentAnswers, starting_date: effectiveStartDate })
                             .eq('gid', String(session.gid))
                             .eq('course_id', String(course.id))
                     ]);
