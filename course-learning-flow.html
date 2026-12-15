@@ -140,6 +140,11 @@
     let isQuizActive = false;
 
     let driveWatchInterval = null;
+    let driveWatchedSec = 0;
+    let totalDriveEst = 120;
+    let currentDriveId = '';
+    let htmlMaxWatched = 0;
+    let htmlResetClock = null;
     let focusPollInterval = null;
     let lastWarnAt = 0;
     let warnTimer = null;
@@ -558,8 +563,21 @@
         const statusText = document.getElementById('video-status-text');
         wrapper.oncontextmenu = (e) => e.preventDefault();
 
-        checkpoints = videoQs.filter(p => p.pause_time != null).sort((a, b) => a.pause_time - b.pause_time);
+        const validCps = (Array.isArray(videoQs) ? videoQs : []).filter(p => Array.isArray(p?.questions) && p.questions.length > 0);
+        const timedCps = validCps
+            .filter(p => p.pause_time != null && p.pause_time !== '' && !isNaN(Number(p.pause_time)))
+            .map(p => ({ ...p, pause_time: Number(p.pause_time), isEndCheckpoint: false, passed: false, active: false, resumeTime: undefined }))
+            .sort((a, b) => a.pause_time !== b.pause_time ? a.pause_time - b.pause_time : Number(a.pause_point || 0) - Number(b.pause_point || 0));
+        const endCps = validCps
+            .filter(p => p.pause_time == null || p.pause_time === '' || isNaN(Number(p.pause_time)))
+            .map(p => ({ ...p, pause_time: null, isEndCheckpoint: true, passed: false, active: false, resumeTime: undefined }))
+            .sort((a, b) => Number(a.pause_point || 3) - Number(b.pause_point || 3));
+        checkpoints = [...timedCps, ...endCps];
+
         const driveId = getDriveId(data.drive_file_id) || getDriveId(data.video_url);
+        currentDriveId = driveId;
+        driveWatchedSec = 0;
+        htmlMaxWatched = 0;
 
         // 1. GOOGLE DRIVE PLAYER WITH FULL ANTI-SKIP SHIELDS (NEW & OLD DRIVE UI)
         if (driveId) {
@@ -603,23 +621,28 @@
 
             statusText.textContent = 'වීඩියෝව නරඹන්න (Forward Skip කිරීම තහනම් කර ඇත)...';
 
-            let totalEstimatedSeconds = 120;
-            if (checkpoints.length > 0) {
-                totalEstimatedSeconds = Math.max(...checkpoints.map(c => c.pause_time)) + 30;
-            }
+            const timedTimes = checkpoints.filter(c => !c.isEndCheckpoint && c.pause_time != null).map(c => c.pause_time);
+            totalDriveEst = timedTimes.length > 0 ? Math.max(...timedTimes) + 30 : 120;
 
-            let watchedSec = 0;
+            driveWatchedSec = 0;
             driveWatchInterval = setInterval(() => {
-                if (isCheckpointOpen || document.hidden) return;
-                watchedSec++;
+                if (isCheckpointOpen || videoEnded || document.hidden) return;
+                driveWatchedSec++;
 
-                checkpoints.forEach((cp, ci) => {
-                    if (!cp.passed && watchedSec >= cp.pause_time && !cp.active) {
-                        triggerCheckpoint(null, cp, ci);
+                for (let ci = 0; ci < checkpoints.length; ci++) {
+                    const cp = checkpoints[ci];
+                    if (!cp.passed && !cp.isEndCheckpoint && cp.pause_time != null && driveWatchedSec >= cp.pause_time && !cp.active) {
+                        triggerCheckpoint(null, cp, ci, driveWatchedSec >= totalDriveEst);
+                        return;
                     }
-                });
+                }
 
-                if (watchedSec >= totalEstimatedSeconds) {
+                if (driveWatchedSec >= totalDriveEst) {
+                    const nextPendingIdx = checkpoints.findIndex(c => !c.passed);
+                    if (nextPendingIdx !== -1) {
+                        triggerCheckpoint(null, checkpoints[nextPendingIdx], nextPendingIdx, true);
+                        return;
+                    }
                     clearInterval(driveWatchInterval);
                     onVideoFinished();
                 }
@@ -663,8 +686,9 @@
         const timeLbl = document.getElementById('html-time-lbl');
         const zoomBtn = document.getElementById('html-zoom-btn');
 
-        let maxWatched = 0;
+        htmlMaxWatched = 0;
         let lastWallClock = Date.now();
+        htmlResetClock = () => { lastWallClock = Date.now(); };
 
         const togglePlay = () => {
             if (isCheckpointOpen) return;
@@ -716,48 +740,55 @@
             lastWallClock = now;
 
             const maxAllowedAdvance = Math.max(0.6, elapsedReal * 1.25 + 0.4);
-            if (v.currentTime > maxWatched + maxAllowedAdvance || v.currentTime > maxWatched + 1.5) {
-                v.currentTime = maxWatched;
+            if (v.currentTime > htmlMaxWatched + maxAllowedAdvance || v.currentTime > htmlMaxWatched + 1.5) {
+                v.currentTime = htmlMaxWatched;
                 warnNoSkip();
                 return;
             }
 
-            if (v.currentTime > maxWatched && !v.paused && !v.seeking) {
-                maxWatched = v.currentTime;
+            if (v.currentTime > htmlMaxWatched && !v.paused && !v.seeking) {
+                htmlMaxWatched = v.currentTime;
             }
             timeLbl.textContent = `${fmtSec(v.currentTime)} / ${fmtSec(v.duration)}`;
 
-            checkpoints.forEach((cp, ci) => {
-                if (!cp.passed && cp.pause_time != null && v.currentTime >= cp.pause_time && !isCheckpointOpen) {
+            for (let ci = 0; ci < checkpoints.length; ci++) {
+                const cp = checkpoints[ci];
+                if (!cp.passed && !cp.isEndCheckpoint && cp.pause_time != null && v.currentTime >= cp.pause_time && !isCheckpointOpen) {
                     v.pause();
-                    triggerCheckpoint(v, cp, ci);
+                    triggerCheckpoint(v, cp, ci, false);
+                    break;
                 }
-            });
+            }
         });
 
         v.addEventListener('seeking', () => {
-            if (Math.abs(v.currentTime - maxWatched) > 0.5) {
-                v.currentTime = maxWatched;
+            if (Math.abs(v.currentTime - htmlMaxWatched) > 0.5) {
+                v.currentTime = htmlMaxWatched;
                 warnNoSkip();
             }
         });
 
         v.addEventListener('seeked', () => {
-            if (Math.abs(v.currentTime - maxWatched) > 0.5) {
-                v.currentTime = maxWatched;
+            if (Math.abs(v.currentTime - htmlMaxWatched) > 0.5) {
+                v.currentTime = htmlMaxWatched;
             }
         });
 
         v.addEventListener('ended', () => {
             const dur = v.duration || 0;
-            if (dur > 2 && maxWatched < dur - 2) {
-                v.currentTime = maxWatched;
+            if (dur > 2 && htmlMaxWatched < dur - 2) {
+                v.currentTime = htmlMaxWatched;
                 lastWallClock = Date.now();
                 v.play();
                 warnNoSkip();
                 return;
             }
             playBtn.textContent = 'Play';
+            const nextPendingIdx = checkpoints.findIndex(c => !c.passed);
+            if (nextPendingIdx !== -1) {
+                triggerCheckpoint(v, checkpoints[nextPendingIdx], nextPendingIdx, true);
+                return;
+            }
             onVideoFinished();
         });
     }
@@ -779,7 +810,26 @@
         }
     }
 
-    function triggerCheckpoint(v, cp, ci) {
+    function onVideoResetIncomplete() {
+        videoEnded = false;
+
+        const nextBtn = document.getElementById('next-btn');
+        if (nextBtn) {
+            nextBtn.disabled = true;
+            nextBtn.classList.add('opacity-40', 'cursor-not-allowed', 'pointer-events-none');
+            nextBtn.classList.remove('animate-bounce');
+        }
+
+        const statusText = document.getElementById('video-status-text');
+        if (statusText) {
+            statusText.textContent = currentDriveId
+                ? 'වීඩියෝව නරඹන්න (Forward Skip කිරීම තහනම් කර ඇත)...'
+                : '';
+            statusText.className = 'font-bold';
+        }
+    }
+
+    function triggerCheckpoint(v, cp, ci, triggeredAtEnd = false) {
         cp.active = true;
         isCheckpointOpen = true;
         const ov = document.getElementById('cp-overlay');
@@ -788,7 +838,18 @@
             cp.passed = true;
             cp.active = false;
             isCheckpointOpen = false;
-            if (v) v.play();
+            if (triggeredAtEnd) {
+                const nextPendingIdx = checkpoints.findIndex(c => !c.passed);
+                if (nextPendingIdx !== -1) {
+                    triggerCheckpoint(v, checkpoints[nextPendingIdx], nextPendingIdx, true);
+                } else {
+                    if (currentDriveId) clearInterval(driveWatchInterval);
+                    onVideoFinished();
+                }
+            } else if (v) {
+                if (htmlResetClock) htmlResetClock();
+                v.play();
+            }
             return;
         }
 
@@ -813,33 +874,117 @@
         `;
         ov.classList.remove('hidden');
 
-        document.getElementById('cp-submit-btn').onclick = () => {
+        const submitBtn = document.getElementById('cp-submit-btn');
+        submitBtn.onclick = () => {
             const selected = ov.querySelector('input[name="cp_ans"]:checked');
             if (!selected) return alert('කරුණාකර පිළිතුරක් තෝරන්න.');
+
+            submitBtn.disabled = true;
+            submitBtn.classList.add('opacity-60');
 
             const isCorrect = selected.value === currentQ.answer;
             const fb = document.getElementById('cp-feedback');
             fb.classList.remove('hidden');
 
             if (isCorrect) {
-                fb.textContent = '✓ නිවැරදියි! වීඩියෝව ඉදිරියට ධාවනය වේ.';
-                fb.className = 'text-xs font-bold text-emerald-600';
                 cp.passed = true;
                 cp.active = false;
+
+                const nextCp = checkpoints[ci + 1];
+                let resumePoint = currentDriveId
+                    ? Math.max(driveWatchedSec, Number(cp.pause_time || 0) + 1)
+                    : Math.max(v ? v.currentTime : 0, Number(cp.pause_time || 0) + 0.25);
+
+                if (nextCp && !nextCp.isEndCheckpoint && nextCp.pause_time != null && Number(nextCp.pause_time) > Number(cp.pause_time || 0)) {
+                    const cap = Math.max(Number(cp.pause_time || 0), Number(nextCp.pause_time) - (currentDriveId ? 1 : 0.5));
+                    resumePoint = Math.min(resumePoint, cap);
+                }
+                cp.resumeTime = resumePoint;
+
+                const nextPendingIdx = checkpoints.findIndex(c => !c.passed);
+                const atEnd = Boolean(
+                    triggeredAtEnd ||
+                    (currentDriveId && driveWatchedSec >= totalDriveEst) ||
+                    (!currentDriveId && v && (v.ended || (v.duration > 0 && v.currentTime >= v.duration - 0.5)))
+                );
+
+                fb.textContent = (atEnd && nextPendingIdx === -1)
+                    ? '✓ නිවැරදියි! වීඩියෝව සම්පූර්ණයි.'
+                    : '✓ නිවැරදියි! වීඩියෝව ඉදිරියට ධාවනය වේ.';
+                fb.className = 'text-xs font-bold text-emerald-600';
+
                 setTimeout(() => {
                     ov.classList.add('hidden');
+                    if (atEnd) {
+                        if (nextPendingIdx !== -1) {
+                            triggerCheckpoint(v, checkpoints[nextPendingIdx], nextPendingIdx, true);
+                            return;
+                        }
+                        isCheckpointOpen = false;
+                        if (currentDriveId) clearInterval(driveWatchInterval);
+                        onVideoFinished();
+                        return;
+                    }
                     isCheckpointOpen = false;
-                    if (v) v.play();
+                    if (v) {
+                        if (htmlResetClock) htmlResetClock();
+                        v.play();
+                    }
                 }, 1200);
             } else {
-                cpQuestionIndices[ci] = (cpQuestionIndices[ci] + 1) % qList.length;
+                cpQuestionIndices[ci] = ((cpQuestionIndices[ci] || 0) + 1) % qList.length;
                 cp.active = false;
-                fb.textContent = '✗ වැරදියි! නැවත මුල සිට අවධානයෙන් නරඹන්න.';
+
+                const isStage3Reset = Number(cp.pause_point) === 3 || Boolean(cp.isEndCheckpoint) || ci >= 2;
+                let targetSec = 0;
+                let wrongMsg = '✗ වැරදියි! වීඩියෝව නැවත මුල සිට අවධානයෙන් නරඹන්න.';
+
+                if (isStage3Reset) {
+                    checkpoints.forEach(c => {
+                        c.passed = false;
+                        c.active = false;
+                        c.resumeTime = undefined;
+                    });
+                    onVideoResetIncomplete();
+                    targetSec = 0;
+                } else if (ci > 0) {
+                    cp.passed = false;
+                    const prevCp = checkpoints[ci - 1];
+                    const fallbackPrev = (prevCp && prevCp.pause_time != null)
+                        ? Number(prevCp.pause_time) + (currentDriveId ? 1 : 0.3)
+                        : 0;
+                    targetSec = (prevCp && prevCp.resumeTime != null) ? prevCp.resumeTime : fallbackPrev;
+                    if (cp.pause_time != null && targetSec >= Number(cp.pause_time)) {
+                        targetSec = Math.max(0, Number(cp.pause_time) - 1);
+                    }
+                    wrongMsg = '✗ වැරදියි! 1 වෙනි Checkpoint එකෙන් පසු කොටස නැවත අවධානයෙන් නරඹන්න.';
+                } else {
+                    cp.passed = false;
+                    targetSec = 0;
+                }
+
+                fb.textContent = wrongMsg;
                 fb.className = 'text-xs font-bold text-rose-600';
                 setTimeout(() => {
                     ov.classList.add('hidden');
-                    isCheckpointOpen = false;
-                    if (v) v.play();
+                    if (currentDriveId) {
+                        driveWatchedSec = Math.floor(targetSec);
+                        const iframe = document.getElementById('drive-iframe');
+                        if (iframe) {
+                            iframe.src = `https://drive.google.com/file/d/${currentDriveId}/preview?t=${Math.floor(targetSec)}s&r=${Date.now()}`;
+                        }
+                        isCheckpointOpen = false;
+                    } else if (v) {
+                        htmlMaxWatched = targetSec;
+                        if (htmlResetClock) htmlResetClock();
+                        v.currentTime = targetSec;
+                        const timeLbl = document.getElementById('html-time-lbl');
+                        if (timeLbl) timeLbl.textContent = `${fmtSec(targetSec)} / ${fmtSec(v.duration)}`;
+                        isCheckpointOpen = false;
+                        v.play();
+                    } else {
+                        isCheckpointOpen = false;
+                    }
                 }, 1800);
             }
         };
