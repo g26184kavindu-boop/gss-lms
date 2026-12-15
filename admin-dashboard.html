@@ -183,6 +183,15 @@
     return out;
   }
 
+  function parseBreakdown(raw) {
+    if (!raw) return [];
+    let val = raw;
+    if (typeof val === 'string') {
+      try { val = JSON.parse(val); } catch (e) { return []; }
+    }
+    return Array.isArray(val) ? val : [];
+  }
+
   function resolveOptionKey(rawVal, options) {
     const val = String(rawVal ?? '').trim();
     if (!val) return '';
@@ -434,23 +443,70 @@
     try {
       const [cRes, ccRes, attRes] = await Promise.all([
         db.from('courses').select('id, name, final_quizzes').eq('id', String(r.course_id)).maybeSingle(),
-        db.from('qat_completed_courses').select('*').eq('gid', String(r.gid)).eq('course_id', String(r.course_id)).maybeSingle(),
+        db.from('qat_completed_courses').select('*').eq('id', r.id).maybeSingle(),
         db.from('qat_quiz_attempts').select('*').eq('gid', String(r.gid)).eq('course_id', String(r.course_id)).order('id', { ascending: false })
       ]);
 
-      const quizzes = Array.isArray(cRes.data?.final_quizzes) ? cRes.data.final_quizzes : [];
-      let userAnswers = parseAnswerMap(r.answers);
-      if (Object.keys(userAnswers).length === 0 && ccRes.data) {
-        userAnswers = parseAnswerMap(ccRes.data.answers ?? ccRes.data.user_answers ?? ccRes.data.selected_answers);
-      }
-      if (Object.keys(userAnswers).length === 0 && attRes.data?.length) {
+      const freshCc = ccRes.data || r;
+      const courseQuizzes = Array.isArray(cRes.data?.final_quizzes) ? cRes.data.final_quizzes : [];
+      let breakdown = parseBreakdown(freshCc.quiz_breakdown ?? r.quiz_breakdown);
+      if (breakdown.length === 0 && attRes.data?.length) {
         for (const rowItem of attRes.data) {
-          const parsed = parseAnswerMap(rowItem.answers ?? rowItem.user_answers ?? rowItem.selected_answers);
-          if (Object.keys(parsed).length > 0) { userAnswers = parsed; break; }
+          const attBd = parseBreakdown(rowItem.quiz_breakdown);
+          if (attBd.length > 0) {
+            breakdown = attBd;
+            break;
+          }
         }
       }
-      if (Object.keys(userAnswers).length === 0) {
-        userAnswers = parseAnswerMap(localStorage.getItem(`gss_quiz_answers_${r.gid}_${r.course_id}`));
+
+      let quizzes = [];
+      let userAnswers = {};
+      let hasAns = false;
+
+      if (breakdown.length > 0) {
+        quizzes = breakdown.map((b, idx) => {
+          const qTextLow = String(b.question || '').trim().toLowerCase();
+          const matchedQ = courseQuizzes.find(cq => String(cq.question || '').trim().toLowerCase() === qTextLow) || courseQuizzes[idx];
+          return {
+            question: b.question || matchedQ?.question || '',
+            image_url: b.image_url || matchedQ?.image_url || '',
+            options: b.options || matchedQ?.options || { A: '', B: '', C: '', D: '' },
+            answer: b.correct_answer || matchedQ?.answer || '',
+            marks: b.marks ?? matchedQ?.marks
+          };
+        });
+        breakdown.forEach((b, idx) => {
+          const pick = String(b.student_answer ?? b.selected_answer ?? b.user_answer ?? b.picked ?? b.chosen_answer ?? '').trim();
+          if (pick) {
+            if (b.question) userAnswers[b.question] = pick;
+            userAnswers[String(idx)] = pick;
+          }
+        });
+        if (Object.keys(userAnswers).length === 0) {
+          let extra = parseAnswerMap(r.answers ?? freshCc.answers ?? freshCc.user_answers ?? freshCc.selected_answers);
+          if (Object.keys(extra).length === 0 && attRes.data?.length) {
+            for (const rowItem of attRes.data) {
+              const parsed = parseAnswerMap(rowItem.answers ?? rowItem.user_answers ?? rowItem.selected_answers);
+              if (Object.keys(parsed).length > 0) { extra = parsed; break; }
+            }
+          }
+          Object.assign(userAnswers, extra);
+        }
+        hasAns = true;
+      } else {
+        quizzes = courseQuizzes;
+        userAnswers = parseAnswerMap(r.answers ?? freshCc.answers ?? freshCc.user_answers ?? freshCc.selected_answers);
+        if (Object.keys(userAnswers).length === 0 && attRes.data?.length) {
+          for (const rowItem of attRes.data) {
+            const parsed = parseAnswerMap(rowItem.answers ?? rowItem.user_answers ?? rowItem.selected_answers);
+            if (Object.keys(parsed).length > 0) { userAnswers = parsed; break; }
+          }
+        }
+        if (Object.keys(userAnswers).length === 0) {
+          userAnswers = parseAnswerMap(localStorage.getItem(`gss_quiz_answers_${r.gid}_${r.course_id}`));
+        }
+        hasAns = Object.keys(userAnswers).length > 0;
       }
 
       const normMap = new Map();
@@ -462,7 +518,6 @@
         return String(userAnswers[String(idx)] ?? userAnswers[`q_${idx}`] ?? '').trim();
       };
 
-      const hasAns = Object.keys(userAnswers).length > 0;
       if (!quizzes.length) {
         body.innerHTML = '<div class="p-6 bg-stone-50 rounded-xl border text-center text-sm text-stone-500">Quiz ප්‍රශ්න හමු නොවීය.</div>';
         return;
