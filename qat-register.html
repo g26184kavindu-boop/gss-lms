@@ -355,6 +355,10 @@
                 ...(refCourse ? { registered_via_course: refCourse } : {})
             };
 
+            if (window.LMS?.purgeOrphanedDataForFreshAccount) {
+                await LMS.purgeOrphanedDataForFreshAccount(gid);
+            }
+
             const { error: insErr } = await supabaseClient.from('qats').insert([newQat]);
             if (insErr) throw insErr;
 
