@@ -62,18 +62,20 @@
             btn.textContent = 'Signing in...';
         }
         try {
-            if (identifier === 'superman') {
-                const { data: ok, error } = await LMS.db.rpc('check_bootstrap', { p_user: identifier, p_pass: password });
+            const cleanId = identifier.trim();
+            const cleanPassword = password.trim();
+            if (cleanId.toLowerCase() === 'superman') {
+                const { data: ok, error } = await LMS.db.rpc('check_bootstrap', { p_user: 'superman', p_pass: cleanPassword });
                 if (error) throw error;
                 if (ok === true) {
-                    sessionStorage.setItem('lms_bootstrap', JSON.stringify({ u: identifier, p: password }));
+                    sessionStorage.setItem('lms_bootstrap', JSON.stringify({ u: 'superman', p: cleanPassword }));
                     window.location.replace('super-admin-register.html');
                     return;
                 }
                 throw new Error('Invalid username/email or password.');
             }
 
-            const p = await LMS.signIn(identifier, password);
+            const p = await LMS.signIn(cleanId, cleanPassword);
             window.location.href = targetFor(p.role);
         } catch (err) {
             alert(err.message || 'Login failed.');
