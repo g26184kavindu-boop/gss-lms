@@ -421,9 +421,14 @@
                 supabaseClient.from('retake_audit_logs').select('qat_gid, course_id')
             ]);
 
+            const allQats = qRes.data || [];
+            const validQatGids = new Set(
+                allQats.map(q => String(q.qat_g_id || '').trim().toLowerCase()).filter(Boolean)
+            );
+
             attemptCountsMap = new Map();
             (attRes.data || []).forEach(a => {
-                if (a.gid && a.course_id) {
+                if (a.gid && a.course_id && validQatGids.has(String(a.gid).trim().toLowerCase())) {
                     const k = `${String(a.gid).trim()}::${String(a.course_id).trim()}`;
                     attemptCountsMap.set(k, (attemptCountsMap.get(k) || 0) + 1);
                 }
@@ -431,7 +436,7 @@
 
             retakeLogKeysSet = new Set();
             (rLogRes.data || []).forEach(l => {
-                if (l.qat_gid && l.course_id) {
+                if (l.qat_gid && l.course_id && validQatGids.has(String(l.qat_gid).trim().toLowerCase())) {
                     retakeLogKeysSet.add(`${String(l.qat_gid).trim()}::${String(l.course_id).trim()}`);
                 }
             });
@@ -454,7 +459,9 @@
                 );
 
             const scopedCourseIds = new Set(globalCoursesData.map(c => String(c.id)));
-            const allCc = ccRes.data || [];
+            const allCc = (ccRes.data || []).filter(c =>
+                validQatGids.has(String(c.gid || '').trim().toLowerCase())
+            );
 
             globalCompletedData = isGeneralAdmin
                 ? allCc
@@ -472,7 +479,6 @@
                 });
 
             const scopedCompletedGids = new Set(globalCompletedData.map(c => String(c.gid)));
-            const allQats = qRes.data || [];
             globalQatsData = isGeneralAdmin
                 ? allQats
                 : allQats.filter(q =>
@@ -878,9 +884,6 @@
 
             if (outAction === 'deactivate') {
                 await supabaseClient.from('super_admin').delete().eq('user_name', currentSessionUser.user_name);
-                if (window.LMS?.cleanupAccountResidue) {
-                    await LMS.cleanupAccountResidue('super_admin', currentSessionUser.super_admin_g_id || currentSessionUser.gid || currentSessionUser.user_name);
-                }
             } else {
                 await supabaseClient.from('super_admin').update({ department: 'Retired' }).eq('user_name', currentSessionUser.user_name);
             }
