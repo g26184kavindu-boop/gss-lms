@@ -134,8 +134,7 @@
       <button onclick="closeAnswersModal()" class="w-8 h-8 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-600 font-bold text-lg flex items-center justify-center">&times;</button>
     </div>
     <div id="ans-modal-body" class="p-5 overflow-y-auto custom-scroll flex-1 space-y-4"></div>
-    <div class="p-4 border-t border-gray-100 flex flex-wrap items-center justify-end gap-2 bg-gray-50">
-      <button id="ans-download-excel-btn" onclick="downloadCurrentAnswersExcel()" class="hidden px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-sm transition">Download Excel</button>
+    <div class="p-4 border-t border-gray-100 flex justify-end bg-gray-50">
       <button onclick="closeAnswersModal()" class="px-5 py-2 bg-stone-800 hover:bg-stone-900 text-white text-xs font-semibold rounded-xl transition">Close</button>
     </div>
   </div>
@@ -149,7 +148,6 @@
 
   let courses = [], qats = [], pendingQats = [], done = [], attempts = [];
   let retakeLogKeys = new Set();
-  let currentModalQaPayload = null;
 
   document.getElementById('welcome-label').textContent = LMS.t('welcome');
   document.getElementById('welcome-name').textContent = S?.name || 'Trainer';
@@ -185,15 +183,6 @@
     return out;
   }
 
-  function parseBreakdown(raw) {
-    if (!raw) return [];
-    let val = raw;
-    if (typeof val === 'string') {
-      try { val = JSON.parse(val); } catch (e) { return []; }
-    }
-    return Array.isArray(val) ? val : [];
-  }
-
   function resolveOptionKey(rawVal, options) {
     const val = String(rawVal ?? '').trim();
     if (!val) return '';
@@ -208,58 +197,6 @@
     return upper;
   }
 
-  function formatOptLabel(key, options) {
-    if (!key) return '';
-    const txt = options?.[key];
-    return (txt != null && String(txt).trim() !== '') ? `${key}) ${String(txt).trim()}` : key;
-  }
-
-  function buildQaExportRows(r, quizzes, userAnswers, hasAns) {
-    const normMap = new Map();
-    Object.entries(userAnswers || {}).forEach(([k, v]) => normMap.set(String(k).trim().toLowerCase(), String(v ?? '').trim()));
-    const getPickRaw = (qText, idx) => {
-      if (userAnswers[qText] != null && String(userAnswers[qText]).trim() !== '') return String(userAnswers[qText]).trim();
-      const norm = normMap.get(String(qText || '').trim().toLowerCase());
-      if (norm) return norm;
-      return String(userAnswers[String(idx)] ?? userAnswers[`q_${idx}`] ?? '').trim();
-    };
-    const statusText = r.retake_allowed ? 'Retake Pending' : (r.passed === false || String(r.status || '').toLowerCase() === 'failed' ? 'Failed' : 'Passed');
-    const overallScore = r.score != null ? `${r.score} / ${r.total_marks ?? '-'}` : '-';
-    let correctCount = 0, wrongCount = 0;
-
-    const qaRows = quizzes.map((q, idx) => {
-      const marks = Number(q.marks) > 0 ? Number(q.marks) : 1;
-      const ck = resolveOptionKey(q.answer, q.options);
-      const up = resolveOptionKey(getPickRaw(q.question, idx), q.options);
-      const isOk = Boolean(hasAns && up && ck && up === ck);
-      const isWrong = Boolean(hasAns && up && ck && up !== ck);
-      const isSkip = Boolean(hasAns && !up);
-      if (hasAns && ck) { if (isOk) correctCount++; else wrongCount++; }
-      return {
-        'QAT G ID': r.gid || '-',
-        'QAT Name': r.qat_name || 'QAT',
-        'Course ID': r.course_id || '-',
-        'Course Name': r.course_name || '-',
-        'Department': r.department || '-',
-        'Overall Score': overallScore,
-        'Status': statusText,
-        'Completed Date': r.complete_date || '-',
-        'Q No': `Q${idx + 1}`,
-        'Question': q.question || '-',
-        'Option A': q.options?.A ?? '',
-        'Option B': q.options?.B ?? '',
-        'Option C': q.options?.C ?? '',
-        'Option D': q.options?.D ?? '',
-        'Correct Answer': formatOptLabel(ck, q.options) || '-',
-        'QAT Selected Answer': hasAns ? (up ? formatOptLabel(up, q.options) : 'Not Answered') : 'Not Recorded',
-        'Result': !hasAns ? 'Answers Not Recorded' : isOk ? 'Correct' : isSkip ? 'Not Answered' : isWrong ? 'Wrong' : 'N/A',
-        'Marks Awarded': hasAns ? (isOk ? marks : 0) : '-',
-        'Max Marks': marks
-      };
-    });
-    return { qaRows, correctCount, wrongCount, overallScore, statusText };
-  }
-
   async function load() {
     const get = async (q, label) => {
       try {
@@ -270,7 +207,7 @@
     };
 
     try {
-      const allCourses = await get(db.from('courses').select('id, name, created_by, created_at, department, final_quizzes'), 'courses');
+      const allCourses = await get(db.from('courses').select('id, name, created_by, created_at, department'), 'courses');
       courses = allCourses.filter(c => String(c.created_by || '').trim().toLowerCase() === myGidLower);
 
       const myCourseById = new Map(courses.map(c => [String(c.id), c]));
@@ -312,7 +249,7 @@
 
       if (myCourseIds.length > 0) {
         const [attRes, rLogRes] = await Promise.all([
-          get(db.from('qat_quiz_attempts').select('gid, course_id, passed, answers, quiz_breakdown').in('course_id', myCourseIds), 'attempts'),
+          get(db.from('qat_quiz_attempts').select('gid, course_id, passed').in('course_id', myCourseIds), 'attempts'),
           get(db.from('retake_audit_logs').select('qat_gid, course_id').in('course_id', myCourseIds), 'retake_logs')
         ]);
         attempts = attRes;
@@ -380,6 +317,7 @@
     try {
       const { error } = await db.from('qats').delete().eq('qat_g_id', qatGid);
       if (error) throw error;
+      if (window.LMS?.cleanupAccountResidue) await LMS.cleanupAccountResidue('qat', qatGid);
       alert(`QAT (${qatGid}) ඉල්ලීම ප්‍රතික්ෂේප කරන ලදී.`);
       await load();
     } catch (e) { alert('Error: ' + e.message); }
@@ -484,9 +422,6 @@
   async function openAnswersModal(recordId) {
     const r = done.find(x => String(x.id) === String(recordId));
     if (!r) return;
-    currentModalQaPayload = null;
-    document.getElementById('ans-download-excel-btn')?.classList.add('hidden');
-
     const modal = document.getElementById('answers-modal');
     const body = document.getElementById('ans-modal-body');
     const isRetakePending = r.retake_allowed === true;
@@ -500,70 +435,23 @@
     try {
       const [cRes, ccRes, attRes] = await Promise.all([
         db.from('courses').select('id, name, final_quizzes').eq('id', String(r.course_id)).maybeSingle(),
-        db.from('qat_completed_courses').select('*').eq('id', r.id).maybeSingle(),
+        db.from('qat_completed_courses').select('*').eq('gid', String(r.gid)).eq('course_id', String(r.course_id)).maybeSingle(),
         db.from('qat_quiz_attempts').select('*').eq('gid', String(r.gid)).eq('course_id', String(r.course_id)).order('id', { ascending: false })
       ]);
 
-      const freshCc = ccRes.data || r;
-      const courseQuizzes = Array.isArray(cRes.data?.final_quizzes) ? cRes.data.final_quizzes : [];
-      let breakdown = parseBreakdown(freshCc.quiz_breakdown ?? r.quiz_breakdown);
-      if (breakdown.length === 0 && attRes.data?.length) {
+      const quizzes = Array.isArray(cRes.data?.final_quizzes) ? cRes.data.final_quizzes : [];
+      let userAnswers = parseAnswerMap(r.answers);
+      if (Object.keys(userAnswers).length === 0 && ccRes.data) {
+        userAnswers = parseAnswerMap(ccRes.data.answers ?? ccRes.data.user_answers ?? ccRes.data.selected_answers);
+      }
+      if (Object.keys(userAnswers).length === 0 && attRes.data?.length) {
         for (const rowItem of attRes.data) {
-          const attBd = parseBreakdown(rowItem.quiz_breakdown);
-          if (attBd.length > 0) {
-            breakdown = attBd;
-            break;
-          }
+          const parsed = parseAnswerMap(rowItem.answers ?? rowItem.user_answers ?? rowItem.selected_answers);
+          if (Object.keys(parsed).length > 0) { userAnswers = parsed; break; }
         }
       }
-
-      let quizzes = [];
-      let userAnswers = {};
-      let hasAns = false;
-
-      if (breakdown.length > 0) {
-        quizzes = breakdown.map((b, idx) => {
-          const qTextLow = String(b.question || '').trim().toLowerCase();
-          const matchedQ = courseQuizzes.find(cq => String(cq.question || '').trim().toLowerCase() === qTextLow) || courseQuizzes[idx];
-          return {
-            question: b.question || matchedQ?.question || '',
-            image_url: b.image_url || matchedQ?.image_url || '',
-            options: b.options || matchedQ?.options || { A: '', B: '', C: '', D: '' },
-            answer: b.correct_answer || matchedQ?.answer || '',
-            marks: b.marks ?? matchedQ?.marks
-          };
-        });
-        breakdown.forEach((b, idx) => {
-          const pick = String(b.student_answer ?? b.selected_answer ?? b.user_answer ?? b.picked ?? b.chosen_answer ?? '').trim();
-          if (pick) {
-            if (b.question) userAnswers[b.question] = pick;
-            userAnswers[String(idx)] = pick;
-          }
-        });
-        if (Object.keys(userAnswers).length === 0) {
-          let extra = parseAnswerMap(r.answers ?? freshCc.answers ?? freshCc.user_answers ?? freshCc.selected_answers);
-          if (Object.keys(extra).length === 0 && attRes.data?.length) {
-            for (const rowItem of attRes.data) {
-              const parsed = parseAnswerMap(rowItem.answers ?? rowItem.user_answers ?? rowItem.selected_answers);
-              if (Object.keys(parsed).length > 0) { extra = parsed; break; }
-            }
-          }
-          Object.assign(userAnswers, extra);
-        }
-        hasAns = true;
-      } else {
-        quizzes = courseQuizzes;
-        userAnswers = parseAnswerMap(r.answers ?? freshCc.answers ?? freshCc.user_answers ?? freshCc.selected_answers);
-        if (Object.keys(userAnswers).length === 0 && attRes.data?.length) {
-          for (const rowItem of attRes.data) {
-            const parsed = parseAnswerMap(rowItem.answers ?? rowItem.user_answers ?? rowItem.selected_answers);
-            if (Object.keys(parsed).length > 0) { userAnswers = parsed; break; }
-          }
-        }
-        if (Object.keys(userAnswers).length === 0) {
-          userAnswers = parseAnswerMap(localStorage.getItem(`gss_quiz_answers_${r.gid}_${r.course_id}`));
-        }
-        hasAns = Object.keys(userAnswers).length > 0;
+      if (Object.keys(userAnswers).length === 0) {
+        userAnswers = parseAnswerMap(localStorage.getItem(`gss_quiz_answers_${r.gid}_${r.course_id}`));
       }
 
       const normMap = new Map();
@@ -575,13 +463,11 @@
         return String(userAnswers[String(idx)] ?? userAnswers[`q_${idx}`] ?? '').trim();
       };
 
+      const hasAns = Object.keys(userAnswers).length > 0;
       if (!quizzes.length) {
         body.innerHTML = '<div class="p-6 bg-stone-50 rounded-xl border text-center text-sm text-stone-500">Quiz ප්‍රශ්න හමු නොවීය.</div>';
         return;
       }
-
-      currentModalQaPayload = { r: freshCc || r, quizzes, userAnswers, hasAns };
-      document.getElementById('ans-download-excel-btn')?.classList.remove('hidden');
 
       let correctCount = 0, wrongCount = 0;
       quizzes.forEach((q, idx) => {
@@ -637,34 +523,6 @@
       body.innerHTML = `<div class="p-6 bg-rose-50 border border-rose-200 rounded-xl text-center text-sm text-rose-700">${esc(err.message)}</div>`;
     }
   }
-
-  function downloadCurrentAnswersExcel() {
-    if (!currentModalQaPayload) return;
-    const { r, quizzes, userAnswers, hasAns } = currentModalQaPayload;
-    const { qaRows, correctCount, wrongCount, overallScore, statusText } = buildQaExportRows(r, quizzes, userAnswers, hasAns);
-    const pct = (r.score != null && Number(r.total_marks) > 0) ? Math.round((Number(r.score) / Number(r.total_marks)) * 1000) / 10 + '%' : '-';
-    const summaryRows = [{
-      'QAT G ID': r.gid || '-',
-      'QAT Name': r.qat_name || 'QAT',
-      'Course ID': r.course_id || '-',
-      'Course Name': r.course_name || '-',
-      'Department': r.department || '-',
-      'Score': overallScore,
-      'Percentage (%)': pct,
-      'Status': statusText,
-      'Completed Date': r.complete_date || '-',
-      'Total Questions': quizzes.length,
-      'Correct Answers': hasAns ? correctCount : 'Not Recorded',
-      'Wrong / Skipped': hasAns ? wrongCount : 'Not Recorded'
-    }];
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(qaRows), 'Q&A_Details');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summaryRows), 'Summary');
-    const safeGid = String(r.gid || 'QAT').replace(/[^a-zA-Z0-9_-]/g, '_');
-    const safeCid = String(r.course_id || 'Course').replace(/[^a-zA-Z0-9_-]/g, '_');
-    XLSX.writeFile(wb, `Quiz_Answers_${safeGid}_${safeCid}.xlsx`);
-  }
-
   function closeAnswersModal() { document.getElementById('answers-modal').classList.add('hidden'); }
 
   async function grantRetakeByTrainer(recordId, qatGid, qatName, courseId, courseName) {
@@ -689,12 +547,7 @@
 
   function exportToExcel() {
     if (!done.length) return alert('No performance records available to export.');
-    const fq = document.getElementById('f-qat')?.value.trim() || '';
-    const fc = document.getElementById('f-course')?.value.trim() || '';
-    const targetRecords = done.filter(d => (!fq || String(d.gid) === fq) && (!fc || String(d.course_id) === fc));
-    const exportList = targetRecords.length ? targetRecords : done;
-
-    const rows = exportList.map(r => {
+    const rows = done.map(r => {
       const n = attempts.filter(a => String(a.gid) === String(r.gid) && String(a.course_id) === String(r.course_id)).length;
       const isRetake = isRetakeRecord(r, n);
       return {
@@ -711,42 +564,6 @@
     });
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'My_QAT_Scores');
-
-    const courseById = new Map(courses.map(c => [String(c.id), c]));
-    const allQaRows = [];
-    exportList.forEach(r => {
-      const cObj = courseById.get(String(r.course_id));
-      const courseQuizzes = Array.isArray(cObj?.final_quizzes) ? cObj.final_quizzes : [];
-      let bd = parseBreakdown(r.quiz_breakdown);
-      if (!bd.length && attempts.length) {
-        const att = attempts.find(a => String(a.gid) === String(r.gid) && String(a.course_id) === String(r.course_id) && parseBreakdown(a.quiz_breakdown).length > 0);
-        if (att) bd = parseBreakdown(att.quiz_breakdown);
-      }
-      let quizzes = [], userAnswers = {}, hasAns = false;
-      if (bd.length > 0) {
-        quizzes = bd.map((b, idx) => {
-          const mq = courseQuizzes.find(cq => String(cq.question || '').trim().toLowerCase() === String(b.question || '').trim().toLowerCase()) || courseQuizzes[idx];
-          return { question: b.question || mq?.question || '', options: b.options || mq?.options || { A:'',B:'',C:'',D:'' }, answer: b.correct_answer || mq?.answer || '', marks: b.marks ?? mq?.marks };
-        });
-        bd.forEach((b, idx) => {
-          const pick = String(b.student_answer ?? b.selected_answer ?? b.user_answer ?? b.picked ?? b.chosen_answer ?? '').trim();
-          if (pick) { if (b.question) userAnswers[b.question] = pick; userAnswers[String(idx)] = pick; }
-        });
-        if (!Object.keys(userAnswers).length) userAnswers = parseAnswerMap(r.answers ?? r.user_answers ?? r.selected_answers);
-        hasAns = true;
-      } else {
-        quizzes = courseQuizzes;
-        userAnswers = parseAnswerMap(r.answers ?? r.user_answers ?? r.selected_answers);
-        if (!Object.keys(userAnswers).length && attempts.length) {
-          const att = attempts.find(a => String(a.gid) === String(r.gid) && String(a.course_id) === String(r.course_id) && Object.keys(parseAnswerMap(a.answers)).length > 0);
-          if (att) userAnswers = parseAnswerMap(att.answers);
-        }
-        hasAns = Object.keys(userAnswers).length > 0;
-      }
-      if (quizzes.length > 0) allQaRows.push(...buildQaExportRows(r, quizzes, userAnswers, hasAns).qaRows);
-    });
-    if (allQaRows.length > 0) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(allQaRows), 'Q&A_Details');
-
     XLSX.writeFile(wb, `Trainer_${myGid}_QAT_Scores.xlsx`);
   }
 
