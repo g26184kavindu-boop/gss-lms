@@ -79,15 +79,9 @@
             <div id="cp-overlay" class="hidden absolute inset-0 bg-white/95 backdrop-blur-sm z-40 overflow-y-auto p-6 flex flex-col justify-center"></div>
         </div>
 
-        <div class="p-3 bg-blue-50 border border-blue-100 rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs text-blue-800 font-medium">
-            <div class="flex flex-wrap items-center gap-2">
-                <span>වීඩියෝව සම්පූර්ණයෙන්ම නරඹා අවසන් වූ පසු "Next" බොත්තම සක්‍රිය වේ. Forward Skip කිරීම තහනම්ය.</span>
-                <div id="cp-progress-badges" class="flex items-center gap-1.5"></div>
-            </div>
-            <div class="flex items-center gap-2">
-                <button id="drive-timer-btn" type="button" class="hidden px-3 py-1 rounded-lg font-bold text-xs bg-blue-600 hover:bg-blue-700 text-white transition shadow-sm cursor-pointer">▶ Start Timer</button>
-                <span id="video-status-text" class="font-bold"></span>
-            </div>
+        <div class="p-3 bg-blue-50 border border-blue-100 rounded-xl flex items-center justify-between gap-2 text-xs text-blue-800 font-medium">
+            <span>වීඩියෝව සම්පූර්ණයෙන්ම නරඹා අවසන් වූ පසු "Next" බොත්තම සක්‍රිය වේ. Forward Skip කිරීම තහනම්ය.</span>
+            <span id="video-status-text" class="font-bold shrink-0"></span>
         </div>
     </div>
 
@@ -140,20 +134,20 @@
     let cpQuestionIndices = { 0: 0, 1: 0, 2: 0 };
     let cpResumeTimes = {};
     let isCheckpointOpen = false;
-    let activeCheckpointIdx = -1;
     let isReviewMode = false;
 
     let timerInterval = null;
     let timeLeftSeconds = 0;
     let isQuizActive = false;
 
-    // Google Drive deterministic timer state
+    // Google Drive state (clean one-way Play detection per video segment)
     let currentDriveId = '';
     let driveWatchInterval = null;
     let drivePlaying = false;
     let driveWatchedSec = 0;
     let driveTotalEst = 120;
-    let driveHint = 'idle'; // 'idle' | 'playing' | 'paused' | 'resume' | 'rewind'
+    let driveHint = 'idle'; // 'idle' | 'playing' | 'resume' | 'rewind'
+    let driveMountedAt = Date.now();
     let driveReloadVer = 0;
     let driveReloadSec = 0;
 
@@ -217,74 +211,27 @@
         }
     }
 
-    function updateCheckpointBadges() {
-        const el = document.getElementById('cp-progress-badges');
-        if (!el) return;
-        if (!currentDriveId || checkpoints.length === 0) {
-            el.innerHTML = '';
-            return;
-        }
-        el.innerHTML = checkpoints.map((cpItem, i) => {
-            const isPassed = Boolean(cpItem.passed);
-            const isCurr = isCheckpointOpen && activeCheckpointIdx === i;
-            const titleText = (cpItem.isEndCheckpoint || cpItem.pause_time == null)
-                ? `Pause Point ${cpItem.pause_point || i + 1} (End)`
-                : `Pause Point ${cpItem.pause_point || i + 1} (${fmtSec(Number(cpItem.pause_time))})`;
-            const cls = isPassed
-                ? 'bg-emerald-100 text-emerald-700 border-emerald-300'
-                : isCurr
-                ? 'bg-blue-600 text-white border-blue-600'
-                : 'bg-white text-stone-500 border-stone-200';
-            return `<span title="${esc(titleText)}" class="px-2 py-0.5 rounded-md font-bold text-[10px] border ${cls}">${isPassed ? `✓ P${i + 1}` : `P${i + 1}`}</span>`;
-        }).join('');
-    }
-
-    function updateDriveControlsUI() {
-        const btn = document.getElementById('drive-timer-btn');
+    function updateStatusText() {
         const statusText = document.getElementById('video-status-text');
-        updateCheckpointBadges();
-
-        if (!currentDriveId) {
-            if (btn) btn.classList.add('hidden');
-            return;
-        }
-
+        if (!statusText) return;
         if (videoEnded) {
-            if (btn) btn.classList.add('hidden');
-            if (statusText) {
-                statusText.textContent = '✓ වීඩියෝව සම්පූර්ණයි! "Next" ඔබා ඉදිරියට යන්න.';
-                statusText.className = 'font-bold text-emerald-600';
-            }
+            statusText.textContent = '✓ වීඩියෝව සම්පූර්ණයි! "Next" ඔබා ඉදිරියට යන්න.';
+            statusText.className = 'font-bold shrink-0 text-emerald-600';
             return;
         }
-
-        if (btn) {
-            btn.classList.toggle('hidden', isCheckpointOpen);
+        statusText.className = 'font-bold shrink-0';
+        if (currentDriveId) {
             if (drivePlaying) {
-                btn.textContent = '⏸ Pause Timer';
-                btn.className = 'px-3 py-1 rounded-lg font-bold text-xs bg-amber-500 hover:bg-amber-600 text-white transition shadow-sm cursor-pointer';
-            } else {
-                btn.textContent = driveHint === 'rewind'
-                    ? '▶ Replay Timer'
-                    : (driveHint === 'resume' || driveHint === 'paused' || driveWatchedSec > 0)
-                    ? '▶ Resume Timer'
-                    : '▶ Start Timer';
-                btn.className = 'px-3 py-1 rounded-lg font-bold text-xs bg-blue-600 hover:bg-blue-700 text-white transition shadow-sm cursor-pointer';
-            }
-        }
-
-        if (statusText) {
-            statusText.className = 'font-bold';
-            const timeLabel = `(${fmtSec(driveWatchedSec)} / ${fmtSec(driveTotalEst)})`;
-            if (drivePlaying) {
-                statusText.textContent = `වීඩියෝව නරඹන්න... ${timeLabel}`;
+                statusText.textContent = 'වීඩියෝව නරඹන්න...';
             } else if (driveHint === 'rewind') {
-                statusText.textContent = `↺ නැවත Play කර Replay Timer ඔබන්න ${timeLabel}`;
-            } else if (driveHint === 'resume') {
-                statusText.textContent = `Play කර Resume Timer ඔබන්න ${timeLabel}`;
+                statusText.textContent = '↺ නැවත Play කර අවධානයෙන් නරඹන්න...';
             } else {
-                statusText.textContent = `Play කර Start Timer ඔබන්න ${timeLabel}`;
+                statusText.textContent = 'වීඩියෝව Play කර නරඹන්න...';
             }
+        } else if (!course?.video_url) {
+            statusText.textContent = 'වීඩියෝවක් අමුණා නැත.';
+        } else {
+            statusText.textContent = '';
         }
     }
 
@@ -293,6 +240,7 @@
         if (!slot || !currentDriveId) return;
         const tSec = Math.max(0, Math.floor(sec || 0));
         const q = ver > 0 ? `?t=${tSec}s&r=${ver}` : '';
+        driveMountedAt = Date.now();
         slot.innerHTML = `<iframe id="drive-iframe" src="https://drive.google.com/file/d/${currentDriveId}/preview${q}" class="w-full h-full rounded-2xl" frameborder="0" title="Course Video Player"></iframe>`;
     }
 
@@ -302,7 +250,7 @@
         slot.innerHTML = `<div class="w-full h-full bg-black rounded-2xl"></div>`;
     }
 
-    // Global Keyboard Blocker & Focus Reclamation while on Video Step (decoupled from timer control)
+    // Global Keyboard Blocker, Focus Reclamation & One-Way Drive Play Start
     (function setupVideoKeyboardLock() {
         const BLOCKED_KEYS = new Set([
             'ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown',
@@ -330,15 +278,46 @@
             }
         }
 
+        function detectDrivePlayStart() {
+            if (
+                !isVideoLockActive() ||
+                !currentDriveId ||
+                drivePlaying ||
+                isCheckpointOpen ||
+                videoEnded ||
+                document.hidden ||
+                Date.now() - driveMountedAt < 250
+            ) {
+                return false;
+            }
+            const driveEl = document.getElementById('drive-iframe');
+            if (driveEl && document.activeElement === driveEl) {
+                drivePlaying = true;
+                driveHint = 'playing';
+                updateStatusText();
+                return true;
+            }
+            return false;
+        }
+
         focusPollInterval = setInterval(() => {
+            if (!isVideoLockActive()) return;
             if (document.activeElement && document.activeElement.tagName === 'VIDEO') {
                 reclaimFocus();
+                return;
             }
-        }, 100);
+            if (detectDrivePlayStart()) {
+                setTimeout(reclaimFocus, 180);
+            }
+        }, 50);
 
         window.addEventListener('blur', () => {
             if (!isVideoLockActive()) return;
-            setTimeout(reclaimFocus, 180);
+            const started = detectDrivePlayStart();
+            setTimeout(() => {
+                if (!started) detectDrivePlayStart();
+                reclaimFocus();
+            }, 180);
         });
 
         document.addEventListener('fullscreenchange', () => {
@@ -397,6 +376,8 @@
             driveHint = 'idle';
             const v = document.getElementById('player');
             if (v && !v.paused) v.pause();
+        } else if (currentDriveId && !isCheckpointOpen) {
+            driveMountedAt = Date.now();
         }
         document.getElementById('step-' + s).classList.remove('hidden');
         const last = s === 'result';
@@ -416,7 +397,7 @@
                 nextBtn.classList.remove('opacity-40', 'cursor-not-allowed', 'pointer-events-none');
                 nextBtn.classList.add('animate-bounce');
             }
-            updateDriveControlsUI();
+            updateStatusText();
         } else {
             nextBtn.disabled = false;
             nextBtn.classList.remove('opacity-40', 'cursor-not-allowed', 'pointer-events-none', 'animate-bounce');
@@ -474,16 +455,6 @@
         if (steps[idx] === 'final-quiz') return submitQuiz(false);
         idx++;
         show();
-    });
-
-    document.getElementById('drive-timer-btn').addEventListener('click', () => {
-        if (!currentDriveId || videoEnded || isCheckpointOpen) return;
-        drivePlaying = !drivePlaying;
-        driveHint = drivePlaying ? 'playing' : 'paused';
-        updateDriveControlsUI();
-        requestAnimationFrame(() => {
-            document.getElementById('video-wrapper')?.focus({ preventScroll: true });
-        });
     });
 
     function openFreeReviewMode(c) {
@@ -688,12 +659,12 @@
         clearInterval(driveWatchInterval);
         videoEnded = false;
         isCheckpointOpen = false;
-        activeCheckpointIdx = -1;
         cpQuestionIndices = { 0: 0, 1: 0, 2: 0 };
         cpResumeTimes = {};
         drivePlaying = false;
         driveWatchedSec = 0;
         driveHint = 'idle';
+        driveMountedAt = Date.now();
         driveReloadVer = 0;
         driveReloadSec = 0;
         htmlMaxWatched = 0;
@@ -731,7 +702,7 @@
         checkpoints = [...timed, ...endOnly];
         currentDriveId = getDriveId(data.drive_file_id) || getDriveId(data.video_url);
 
-        // 1. GOOGLE DRIVE PLAYER WITH FULL ANTI-SKIP SHIELDS & DETERMINISTIC TIMER
+        // 1. GOOGLE DRIVE PLAYER WITH FULL ANTI-SKIP SHIELDS (NORMAL PLAY DETECTION)
         if (currentDriveId) {
             box.innerHTML = `
                 <div id="drive-iframe-slot" class="w-full h-full"></div>
@@ -778,12 +749,11 @@
                 .map(c => Number(c.pause_time));
             driveTotalEst = timedTimes.length > 0 ? Math.max(...timedTimes) + 30 : 120;
 
-            updateDriveControlsUI();
+            updateStatusText();
 
             driveWatchInterval = setInterval(() => {
                 if (steps[idx] !== 'video' || !drivePlaying || isCheckpointOpen || videoEnded || document.hidden) return;
                 driveWatchedSec++;
-                updateDriveControlsUI();
 
                 for (let ci = 0; ci < checkpoints.length; ci++) {
                     const cp = checkpoints[ci];
@@ -819,7 +789,7 @@
         }
 
         // 2. DIRECT HTML5 VIDEO (Custom Seekbar-Free Controls + Strict Wall-Clock Anti-Skip Guard)
-        updateDriveControlsUI();
+        updateStatusText();
         const src = data.video_url;
         if (!src) {
             statusText.textContent = 'වීඩියෝවක් අමුණා නැත.';
@@ -973,19 +943,13 @@
             nextBtn.classList.add('animate-bounce');
         }
 
-        const statusText = document.getElementById('video-status-text');
-        if (statusText) {
-            statusText.textContent = '✓ වීඩියෝව සම්පූර්ණයි! "Next" ඔබා ඉදිරියට යන්න.';
-            statusText.className = 'font-bold text-emerald-600';
-        }
-        updateDriveControlsUI();
+        updateStatusText();
     }
 
     function triggerCheckpoint(v, cp, ci, triggeredAtEnd = false) {
         cp.active = true;
         isCheckpointOpen = true;
-        activeCheckpointIdx = ci;
-        updateDriveControlsUI();
+        updateStatusText();
 
         const ov = document.getElementById('cp-overlay');
         const qList = cp.questions || [];
@@ -993,9 +957,8 @@
             cp.passed = true;
             cp.active = false;
             isCheckpointOpen = false;
-            activeCheckpointIdx = -1;
             if (currentDriveId) mountDriveIframe(driveReloadSec, driveReloadVer);
-            updateDriveControlsUI();
+            updateStatusText();
             if (v) { htmlLastWallClock = Date.now(); v.play().catch(() => {}); }
             return;
         }
@@ -1083,21 +1046,19 @@
                         }
                         ov.classList.add('hidden');
                         isCheckpointOpen = false;
-                        activeCheckpointIdx = -1;
                         if (currentDriveId) mountDriveIframe(driveReloadSec, driveReloadVer);
                         onVideoFinished();
                         return;
                     }
                     ov.classList.add('hidden');
                     isCheckpointOpen = false;
-                    activeCheckpointIdx = -1;
                     if (v) {
                         htmlLastWallClock = Date.now();
                         v.play().catch(() => {});
                     } else if (currentDriveId) {
                         driveHint = 'resume';
                         mountDriveIframe(resumePoint, Date.now());
-                        updateDriveControlsUI();
+                        updateStatusText();
                         requestAnimationFrame(() => {
                             document.getElementById('video-wrapper')?.focus({ preventScroll: true });
                         });
@@ -1153,7 +1114,6 @@
                 setTimeout(() => {
                     ov.classList.add('hidden');
                     isCheckpointOpen = false;
-                    activeCheckpointIdx = -1;
                     if (currentDriveId) {
                         drivePlaying = false;
                         driveHint = 'rewind';
@@ -1162,7 +1122,7 @@
                         driveReloadSec = resetSec;
                         driveReloadVer = Date.now();
                         mountDriveIframe(resetSec, driveReloadVer);
-                        updateDriveControlsUI();
+                        updateStatusText();
                         requestAnimationFrame(() => {
                             document.getElementById('video-wrapper')?.focus({ preventScroll: true });
                         });
