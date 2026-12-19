@@ -512,6 +512,10 @@
                     throw new Error(`මෙම G ID (${newGid}), Username හෝ Email එක දැනටමත් භාවිතයේ පවතී.`);
                 }
 
+                if (window.LMS?.purgeOrphanedDataForFreshAccount) {
+                    await LMS.purgeOrphanedDataForFreshAccount(newGid);
+                }
+
                 if (selectedRole === 'Super Admin') {
                     const { error } = await supabaseClient.from('super_admin').insert([{
                         user_name: newUsername,
@@ -584,6 +588,10 @@
             const keyCol = table === 'super_admin' ? 'super_admin_g_id' : 'admin_g_id';
             const { error } = await supabaseClient.from(table).delete().eq(keyCol, gid);
             if (error) throw error;
+
+            if (window.LMS?.cleanupAccountResidue) {
+                await LMS.cleanupAccountResidue(table === 'super_admin' ? 'super_admin' : 'admin', gid);
+            }
 
             alert(`Account (${gid}) deleted successfully!`);
             await updateDashboard();
