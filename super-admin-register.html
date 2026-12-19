@@ -286,6 +286,10 @@
 
             btn.innerText = 'Registering...';
 
+            if (window.LMS?.purgeOrphanedDataForFreshAccount) {
+                await LMS.purgeOrphanedDataForFreshAccount(gid);
+            }
+
             const { error: insErr } = await supabaseClient.from('super_admin').insert([{
                 user_name: username,
                 super_admin_g_id: gid,
