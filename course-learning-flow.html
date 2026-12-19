@@ -146,10 +146,9 @@
 
     let currentDriveId = '';
     let isDrivePlaying = false;
-    let isDriveLoaded = false;
+    let wasIframeFocused = false;
     let driveWatchedSec = 0;
     let totalDriveEstimatedSec = 120;
-    let driveLoadFallbackTimer = null;
     let lastPointerPos = null;
     let htmlMaxWatched = 0;
     let htmlLastWallClock = Date.now();
@@ -167,9 +166,7 @@
     function reloadDriveIframe(sec) {
         if (!currentDriveId) return;
         isDrivePlaying = false;
-        isDriveLoaded = false;
-        clearTimeout(driveLoadFallbackTimer);
-        driveLoadFallbackTimer = setTimeout(() => { isDriveLoaded = true; }, 2000);
+        wasIframeFocused = false;
         const iframe = document.getElementById('drive-iframe');
         if (iframe) {
             const t = Math.max(0, Math.floor(sec || 0));
@@ -274,6 +271,7 @@
         function handleIframeFocusCheck() {
             if (!isVideoLockActive()) {
                 iframeFocusedAt = 0;
+                wasIframeFocused = false;
                 return;
             }
             const active = document.activeElement;
@@ -283,14 +281,17 @@
             }
             if (!active || active.id !== 'drive-iframe') {
                 iframeFocusedAt = 0;
+                wasIframeFocused = false;
                 return;
             }
             const now = Date.now();
-            if (iframeFocusedAt === 0) {
+            // Only toggle play/pause on a true focus transition into the iframe so that
+            // failed focus reclamation in sandboxed/cross-origin browsers never flips isDrivePlaying back off.
+            if (!wasIframeFocused) {
+                wasIframeFocused = true;
                 iframeFocusedAt = now;
                 if (
                     currentDriveId &&
-                    isDriveLoaded &&
                     !isCheckpointOpen &&
                     !videoEnded &&
                     now - lastToggleAt > 350 &&
@@ -301,9 +302,12 @@
                     updateDriveStatusText();
                 }
             }
-            if (now - iframeFocusedAt >= 120) {
+            if (iframeFocusedAt > 0 && now - iframeFocusedAt >= 120) {
                 iframeFocusedAt = 0;
                 reclaimFocus();
+                if (!document.activeElement || document.activeElement.id !== 'drive-iframe') {
+                    wasIframeFocused = false;
+                }
             }
         }
 
@@ -389,6 +393,7 @@
                 reloadDriveIframe(driveWatchedSec);
             }
             isDrivePlaying = false;
+            wasIframeFocused = false;
             const v = document.getElementById('player');
             if (v && !v.paused) v.pause();
         } else if (currentDriveId) {
@@ -663,9 +668,8 @@
        ========================================================================= */
     function setupSmartVideo(data) {
         clearInterval(driveWatchInterval);
-        clearTimeout(driveLoadFallbackTimer);
         isDrivePlaying = false;
-        isDriveLoaded = false;
+        wasIframeFocused = false;
         driveWatchedSec = 0;
 
         const wrapper = document.getElementById('video-wrapper');
@@ -715,14 +719,6 @@
                 <!-- Bottom Right CC, Speed (1x) & Drive Settings/Fullscreen blocker -->
                 <div id="shield-speed-settings" class="absolute bottom-0 right-0 w-[138px] sm:w-[175px] h-[58px] bg-transparent z-[26] cursor-not-allowed" title="Speed / Settings අවහිර කර ඇත"></div>
             `;
-
-            const iframeEl = document.getElementById('drive-iframe');
-            if (iframeEl) {
-                iframeEl.addEventListener('load', () => {
-                    isDriveLoaded = true;
-                });
-            }
-            driveLoadFallbackTimer = setTimeout(() => { isDriveLoaded = true; }, 2000);
 
             document.getElementById('drive-zoom-btn').onclick = () => toggleZoomFullscreen();
             blockShieldEvents(document.getElementById('shield-top'), '⚠️ නව Tab එකකින් විවෘත කිරීම තහනම්ය.');
@@ -859,8 +855,8 @@
             const elapsedReal = Math.max(0, (now - htmlLastWallClock) / 1000);
             htmlLastWallClock = now;
 
-            const maxAllowedAdvance = Math.max(0.6, elapsedReal * 1.25 + 0.4);
-            if (v.currentTime > htmlMaxWatched + maxAllowedAdvance || v.currentTime > htmlMaxWatched + 1.5) {
+            const maxAllowedAdvance = Math.max(0.8, elapsedReal * 1.35 + 0.6);
+            if (v.currentTime > htmlMaxWatched + maxAllowedAdvance) {
                 v.currentTime = htmlMaxWatched;
                 warnNoSkip();
                 return;
@@ -900,7 +896,7 @@
 
         v.addEventListener('ended', () => {
             const dur = v.duration || 0;
-            if (dur > 2 && htmlMaxWatched < dur - 2) {
+            if (dur > 2 && htmlMaxWatched < Math.max(0, dur - 3)) {
                 v.currentTime = htmlMaxWatched;
                 htmlLastWallClock = Date.now();
                 v.play();
@@ -1002,8 +998,10 @@
                 }
 
                 const nextPendingIdx = checkpoints.findIndex(c => !c.passed);
+                const isStage3 = Number(cp.pause_point) === 3 || Boolean(cp.isEndCheckpoint);
                 const atEnd = Boolean(
                     triggeredAtEnd ||
+                    (isStage3 && nextPendingIdx === -1) ||
                     (currentDriveId && driveWatchedSec >= totalDriveEstimatedSec) ||
                     (!currentDriveId && v && (v.ended || (v.duration > 0 && v.currentTime >= v.duration - 0.5)))
                 );
