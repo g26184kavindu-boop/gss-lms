@@ -213,12 +213,18 @@
       const myCourseById = new Map(courses.map(c => [String(c.id), c]));
       const myCourseIds = courses.map(c => String(c.id)).filter(Boolean);
 
+      const allQatsData = await get(db.from('qats').select('*'), 'qats');
+      const validQatGids = new Set(
+        allQatsData.map(q => String(q.qat_g_id || '').trim().toLowerCase()).filter(Boolean)
+      );
+
       if (myCourseIds.length > 0 && myGid) {
         const rawDone = await get(
           db.from('qat_completed_courses').select('*').in('course_id', myCourseIds),
           'completed'
         );
         done = rawDone.filter(d => {
+          if (!validQatGids.has(String(d.gid || '').trim().toLowerCase())) return false;
           const courseObj = myCourseById.get(String(d.course_id));
           if (!courseObj) return false;
           const dName = String(d.course_name || '').trim().toLowerCase();
@@ -232,7 +238,6 @@
         done = [];
       }
 
-      const allQatsData = await get(db.from('qats').select('*'), 'qats');
       const completedQatGids = new Set(done.map(d => String(d.gid)));
 
       pendingQats = allQatsData.filter(q => {
@@ -252,7 +257,7 @@
           get(db.from('qat_quiz_attempts').select('gid, course_id, passed').in('course_id', myCourseIds), 'attempts'),
           get(db.from('retake_audit_logs').select('qat_gid, course_id').in('course_id', myCourseIds), 'retake_logs')
         ]);
-        attempts = attRes;
+        attempts = attRes.filter(a => validQatGids.has(String(a.gid || '').trim().toLowerCase()));
         retakeLogKeys = new Set(
           rLogRes.filter(l => l.qat_gid && l.course_id).map(l => `${String(l.qat_gid).trim()}::${String(l.course_id).trim()}`)
         );
@@ -317,7 +322,6 @@
     try {
       const { error } = await db.from('qats').delete().eq('qat_g_id', qatGid);
       if (error) throw error;
-      if (window.LMS?.cleanupAccountResidue) await LMS.cleanupAccountResidue('qat', qatGid);
       alert(`QAT (${qatGid}) ඉල්ලීම ප්‍රතික්ෂේප කරන ලදී.`);
       await load();
     } catch (e) { alert('Error: ' + e.message); }
