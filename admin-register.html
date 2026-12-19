@@ -174,6 +174,10 @@
                     status: 'Active'
                 };
 
+                if (window.LMS?.purgeOrphanedDataForFreshAccount) {
+                    await LMS.purgeOrphanedDataForFreshAccount(gid);
+                }
+
                 const { error } = await supabaseClient.from('admins').insert([newTrainer]);
                 if (error) throw error;
 
