@@ -159,18 +159,24 @@
         if (!statusText) return;
         statusText.className = 'font-bold';
         statusText.textContent = isDrivePlaying
-            ? 'වීඩියෝව නරඹන්න (Forward Skip කිරීම තහනම් කර ඇත)...'
-            : '▶ වීඩියෝව නැරඹීමට Play බොත්තම ඔබන්න (Forward Skip කිරීම තහනම්ය)...';
+            ? `වීඩියෝව නරඹන්න... (${fmtSec(driveWatchedSec)} / ${fmtSec(totalDriveEstimatedSec)})`
+            : `▶ Play බොත්තම ඔබා නරඹන්න (${fmtSec(driveWatchedSec)} / ${fmtSec(totalDriveEstimatedSec)})`;
     }
 
     function reloadDriveIframe(sec) {
         if (!currentDriveId) return;
         isDrivePlaying = false;
         wasIframeFocused = false;
-        const iframe = document.getElementById('drive-iframe');
-        if (iframe) {
+        const oldIframe = document.getElementById('drive-iframe');
+        if (oldIframe && oldIframe.parentNode) {
             const t = Math.max(0, Math.floor(sec || 0));
-            iframe.src = `https://drive.google.com/file/d/${currentDriveId}/preview?t=${t}s&r=${Date.now()}`;
+            const newIframe = document.createElement('iframe');
+            newIframe.id = 'drive-iframe';
+            newIframe.src = `https://drive.google.com/file/d/${currentDriveId}/preview?t=${t}s&r=${Date.now()}`;
+            newIframe.className = 'w-full h-full rounded-2xl';
+            newIframe.setAttribute('frameborder', '0');
+            newIframe.setAttribute('title', 'Course Video Player');
+            oldIframe.parentNode.replaceChild(newIframe, oldIframe);
         }
         updateDriveStatusText();
     }
@@ -209,6 +215,10 @@
     function fmtSec(sec) {
         const s = Math.max(0, Math.floor(sec || 0));
         return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    }
+
+    function isValidPauseTime(v) {
+        return v != null && String(v).trim() !== '' && !Number.isNaN(Number(v));
     }
 
     async function toggleZoomFullscreen() {
@@ -294,8 +304,8 @@
                     currentDriveId &&
                     !isCheckpointOpen &&
                     !videoEnded &&
-                    now - lastToggleAt > 350 &&
-                    !isNearDriveVolume()
+                    now - lastToggleAt > 300 &&
+                    !(isDrivePlaying && isNearDriveVolume())
                 ) {
                     lastToggleAt = now;
                     isDrivePlaying = !isDrivePlaying;
@@ -364,7 +374,7 @@
                     if (v) {
                         if (v.paused) {
                             htmlLastWallClock = Date.now();
-                            v.play();
+                            v.play().catch(() => {});
                         } else {
                             v.pause();
                         }
@@ -398,6 +408,7 @@
             if (v && !v.paused) v.pause();
         } else if (currentDriveId) {
             updateDriveStatusText();
+            requestAnimationFrame(() => document.getElementById('video-wrapper')?.focus({ preventScroll: true }));
         }
 
         const nextBtn = document.getElementById('next-btn');
@@ -679,11 +690,11 @@
 
         const withQuestions = videoQs.filter(p => Array.isArray(p?.questions) && p.questions.length > 0);
         const timed = withQuestions
-            .filter(p => p.pause_time != null && !Number.isNaN(Number(p.pause_time)))
+            .filter(p => isValidPauseTime(p.pause_time))
             .map(p => ({ ...p, pause_time: Number(p.pause_time), isEndCheckpoint: false, passed: false, active: false }))
             .sort((a, b) => a.pause_time !== b.pause_time ? a.pause_time - b.pause_time : Number(a.pause_point || 0) - Number(b.pause_point || 0));
         const endOnly = withQuestions
-            .filter(p => p.pause_time == null || Number.isNaN(Number(p.pause_time)))
+            .filter(p => !isValidPauseTime(p.pause_time))
             .map(p => ({ ...p, pause_time: null, isEndCheckpoint: true, passed: false, active: false }))
             .sort((a, b) => Number(a.pause_point || 3) - Number(b.pause_point || 3));
         checkpoints = [...timed, ...endOnly];
@@ -694,7 +705,7 @@
         // 1. GOOGLE DRIVE PLAYER WITH FULL ANTI-SKIP SHIELDS (NEW & OLD DRIVE UI)
         if (driveId) {
             box.innerHTML = `
-                <iframe id="drive-iframe" tabindex="-1" src="https://drive.google.com/file/d/${driveId}/preview" class="w-full h-full rounded-2xl" allow="autoplay" frameborder="0"></iframe>
+                <iframe id="drive-iframe" src="https://drive.google.com/file/d/${driveId}/preview" class="w-full h-full rounded-2xl" frameborder="0" title="Course Video Player"></iframe>
 
                 <!-- Top bar & pop-out icon blocker -->
                 <div id="shield-top" class="absolute top-0 left-0 right-0 h-[56px] bg-transparent z-[25] cursor-not-allowed" title="නව Tab එකකින් විවෘත කිරීම තහනම්ය"></div>
@@ -731,14 +742,14 @@
                 '⚠️ Playback Speed වෙනස් කිරීම තහනම්ය. Fullscreen සඳහා ඉහළ දකුණු කෙළවරේ Zoom බොත්තම භාවිතා කරන්න.'
             );
 
-            updateDriveStatusText();
-
             const timedTimes = checkpoints.filter(c => !c.isEndCheckpoint && c.pause_time != null).map(c => Number(c.pause_time));
             totalDriveEstimatedSec = timedTimes.length > 0 ? Math.max(...timedTimes) + 30 : 120;
+            updateDriveStatusText();
 
             driveWatchInterval = setInterval(() => {
                 if (!isDrivePlaying || isCheckpointOpen || videoEnded || document.hidden) return;
                 driveWatchedSec++;
+                updateDriveStatusText();
 
                 for (let ci = 0; ci < checkpoints.length; ci++) {
                     const cp = checkpoints[ci];
@@ -810,7 +821,7 @@
             if (isCheckpointOpen) return;
             if (v.paused) {
                 htmlLastWallClock = Date.now();
-                v.play();
+                v.play().catch(() => {});
             } else {
                 v.pause();
             }
@@ -899,7 +910,7 @@
             if (dur > 2 && htmlMaxWatched < Math.max(0, dur - 3)) {
                 v.currentTime = htmlMaxWatched;
                 htmlLastWallClock = Date.now();
-                v.play();
+                v.play().catch(() => {});
                 warnNoSkip();
                 return;
             }
@@ -942,7 +953,7 @@
             isCheckpointOpen = false;
             if (v) {
                 htmlLastWallClock = Date.now();
-                v.play();
+                v.play().catch(() => {});
             }
             return;
         }
@@ -995,6 +1006,7 @@
                 cp.resumeTime = resumePoint;
                 if (currentDriveId && cp.pause_time != null && !cp.isEndCheckpoint) {
                     driveWatchedSec = resumePoint;
+                    updateDriveStatusText();
                 }
 
                 const nextPendingIdx = checkpoints.findIndex(c => !c.passed);
@@ -1026,9 +1038,11 @@
                     isCheckpointOpen = false;
                     if (v) {
                         htmlLastWallClock = Date.now();
-                        v.play();
+                        v.play().catch(() => {});
                     } else if (currentDriveId) {
+                        wasIframeFocused = false;
                         updateDriveStatusText();
+                        requestAnimationFrame(() => document.getElementById('video-wrapper')?.focus({ preventScroll: true }));
                     }
                 }, 1200);
             } else {
@@ -1078,13 +1092,14 @@
                     if (currentDriveId) {
                         driveWatchedSec = Math.floor(targetSec);
                         reloadDriveIframe(driveWatchedSec);
+                        requestAnimationFrame(() => document.getElementById('video-wrapper')?.focus({ preventScroll: true }));
                     } else if (v) {
                         htmlMaxWatched = targetSec;
                         htmlLastWallClock = Date.now();
                         v.currentTime = targetSec;
                         const timeLbl = document.getElementById('html-time-lbl');
                         if (timeLbl) timeLbl.textContent = `${fmtSec(targetSec)} / ${fmtSec(v.duration)}`;
-                        v.play();
+                        v.play().catch(() => {});
                     }
                 }, 1800);
             }
