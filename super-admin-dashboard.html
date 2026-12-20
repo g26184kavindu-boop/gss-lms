@@ -231,7 +231,6 @@
         <div class="flex flex-wrap gap-3 justify-end items-center pt-2">
             <button onclick="resetSuperFilters()" class="px-4 py-2 text-xs font-semibold text-stone-600 bg-stone-100 hover:bg-stone-200 rounded-xl transition">Reset Filters</button>
             <button onclick="applySuperScoreFilters()" class="px-5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-sm transition">Apply Filter</button>
-            <button onclick="downloadSuperExcel()" class="px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-sm transition">Download Excel</button>
         </div>
         <div class="overflow-x-auto max-h-80 custom-scroll border border-stone-100 rounded-xl">
             <table class="w-full text-left text-sm border-collapse">
@@ -260,7 +259,8 @@
             <button onclick="closeAnswersModal()" class="w-8 h-8 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-600 font-bold text-lg flex items-center justify-center">&times;</button>
         </div>
         <div id="ans-modal-body" class="p-5 overflow-y-auto custom-scroll flex-1 space-y-4"></div>
-        <div class="p-4 border-t border-gray-100 flex justify-end bg-gray-50">
+        <div class="p-4 border-t border-gray-100 flex flex-wrap items-center justify-end gap-2 bg-gray-50">
+            <button id="ans-modal-excel-btn" type="button" onclick="downloadActiveAnswersExcel()" class="hidden px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-sm transition">Download Excel</button>
             <button onclick="closeAnswersModal()" class="px-5 py-2 bg-stone-800 hover:bg-stone-900 text-white text-xs font-semibold rounded-xl transition">Close</button>
         </div>
     </div>
@@ -340,6 +340,7 @@
     let loggedSuperAdminDept = 'General';
     let isGeneralAdmin = true;
     let currentSessionUser = null;
+    let activeAnswersExportData = null;
 
     function esc(v) { return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
@@ -361,6 +362,15 @@
         return out;
     }
 
+    function parseBreakdown(raw) {
+        if (!raw) return [];
+        let val = raw;
+        if (typeof val === 'string') {
+            try { val = JSON.parse(val); } catch (e) { return []; }
+        }
+        return Array.isArray(val) ? val : [];
+    }
+
     function resolveOptionKey(rawVal, options) {
         const val = String(rawVal ?? '').trim();
         if (!val) return '';
@@ -373,6 +383,12 @@
             }
         }
         return upper;
+    }
+
+    function formatOptionLabel(key, options) {
+        if (!key) return '';
+        const txt = options?.[key];
+        return txt != null && String(txt).trim() !== '' ? `${key}) ${String(txt).trim()}` : key;
     }
 
     function isRetakeRecord(r) {
@@ -423,7 +439,7 @@
 
             const allQats = qRes.data || [];
             const validQatGids = new Set(
-                allQats.map(q => String(q.qat_g_id || '').trim().toLowerCase()).filter(Boolean)
+                allQats.map(q => String(q.qat_g_id || q.gid || '').trim().toLowerCase()).filter(Boolean)
             );
 
             attemptCountsMap = new Map();
@@ -585,6 +601,10 @@
         if (!r) return;
         const modal = document.getElementById('answers-modal');
         const body = document.getElementById('ans-modal-body');
+        const excelBtn = document.getElementById('ans-modal-excel-btn');
+        activeAnswersExportData = null;
+        if (excelBtn) excelBtn.classList.add('hidden');
+
         const isRetakePending = r.retake_allowed === true;
         const isFailed = !isRetakePending && (r.passed === false || String(r.status || '').toLowerCase() === 'failed');
 
@@ -594,26 +614,84 @@
         modal.classList.remove('hidden');
 
         try {
+            const ccQuery = r.id != null
+                ? supabaseClient.from('qat_completed_courses').select('*').eq('id', r.id).maybeSingle()
+                : supabaseClient.from('qat_completed_courses').select('*').eq('gid', String(r.gid)).eq('course_id', String(r.course_id)).maybeSingle();
+
             const [cRes, ccRes, attRes] = await Promise.all([
                 supabaseClient.from('courses').select('id, name, final_quizzes').eq('id', String(r.course_id)).maybeSingle(),
-                supabaseClient.from('qat_completed_courses').select('*').eq('gid', String(r.gid)).eq('course_id', String(r.course_id)).maybeSingle(),
+                ccQuery,
                 supabaseClient.from('qat_quiz_attempts').select('*').eq('gid', String(r.gid)).eq('course_id', String(r.course_id)).order('id', { ascending: false })
             ]);
 
-            const quizzes = Array.isArray(cRes.data?.final_quizzes) ? cRes.data.final_quizzes : [];
-            let userAnswers = parseAnswerMap(r.answers);
-            if (Object.keys(userAnswers).length === 0 && ccRes.data) {
-                userAnswers = parseAnswerMap(ccRes.data.answers ?? ccRes.data.user_answers ?? ccRes.data.selected_answers);
-            }
-            if (Object.keys(userAnswers).length === 0 && attRes.data?.length) {
+            const courseQuizList = Array.isArray(cRes.data?.final_quizzes) ? cRes.data.final_quizzes : [];
+            let breakdown = parseBreakdown(ccRes.data?.quiz_breakdown ?? r.quiz_breakdown);
+            if (breakdown.length === 0 && attRes.data?.length) {
                 for (const rowItem of attRes.data) {
-                    const parsed = parseAnswerMap(rowItem.answers ?? rowItem.user_answers ?? rowItem.selected_answers);
-                    if (Object.keys(parsed).length > 0) { userAnswers = parsed; break; }
+                    const attBd = parseBreakdown(rowItem.quiz_breakdown);
+                    if (attBd.length > 0) { breakdown = attBd; break; }
                 }
             }
-            if (Object.keys(userAnswers).length === 0) {
-                userAnswers = parseAnswerMap(localStorage.getItem(`gss_quiz_answers_${r.gid}_${r.course_id}`));
+
+            let quizzes = [];
+            let userAnswers = {};
+            let hasAns = false;
+
+            if (breakdown.length > 0) {
+                quizzes = breakdown.map((b, idx) => {
+                    const qTextLow = String(b.question || '').trim().toLowerCase();
+                    const matchedQ = courseQuizList.find(cq => String(cq.question || '').trim().toLowerCase() === qTextLow) || courseQuizList[idx];
+                    return {
+                        question: b.question || matchedQ?.question || '',
+                        image_url: b.image_url || matchedQ?.image_url || '',
+                        options: b.options || matchedQ?.options || { A: '', B: '', C: '', D: '' },
+                        answer: b.correct_answer || matchedQ?.answer || '',
+                        marks: b.marks ?? matchedQ?.marks
+                    };
+                });
+                breakdown.forEach((b, idx) => {
+                    const pick = String(b.student_answer ?? b.selected_answer ?? b.user_answer ?? b.picked ?? b.chosen_answer ?? '').trim();
+                    if (pick) {
+                        if (b.question) userAnswers[b.question] = pick;
+                        userAnswers[String(idx)] = pick;
+                    }
+                });
+                if (Object.keys(userAnswers).length === 0) {
+                    let extra = parseAnswerMap(r.answers ?? ccRes.data?.answers ?? ccRes.data?.user_answers ?? ccRes.data?.selected_answers);
+                    if (Object.keys(extra).length === 0 && attRes.data?.length) {
+                        for (const rowItem of attRes.data) {
+                            const p = parseAnswerMap(rowItem.answers ?? rowItem.user_answers ?? rowItem.selected_answers);
+                            if (Object.keys(p).length > 0) { extra = p; break; }
+                        }
+                    }
+                    Object.assign(userAnswers, extra);
+                }
+                hasAns = true;
+            } else {
+                quizzes = courseQuizList;
+                userAnswers = parseAnswerMap(r.answers);
+                if (Object.keys(userAnswers).length === 0 && ccRes.data) {
+                    userAnswers = parseAnswerMap(ccRes.data.answers ?? ccRes.data.user_answers ?? ccRes.data.selected_answers);
+                }
+                if (Object.keys(userAnswers).length === 0 && attRes.data?.length) {
+                    for (const rowItem of attRes.data) {
+                        const parsed = parseAnswerMap(rowItem.answers ?? rowItem.user_answers ?? rowItem.selected_answers);
+                        if (Object.keys(parsed).length > 0) { userAnswers = parsed; break; }
+                    }
+                }
+                if (Object.keys(userAnswers).length === 0) {
+                    userAnswers = parseAnswerMap(localStorage.getItem(`gss_quiz_answers_${r.gid}_${r.course_id}`));
+                }
+                hasAns = Object.keys(userAnswers).length > 0;
             }
+
+            if (!quizzes.length) {
+                body.innerHTML = '<div class="p-6 bg-stone-50 rounded-xl border text-center text-sm text-stone-500">Quiz ප්‍රශ්න හමු නොවීය.</div>';
+                return;
+            }
+
+            activeAnswersExportData = { record: r, questions: quizzes, userAnswers, hasRecordedUserAnswers: hasAns };
+            if (excelBtn) excelBtn.classList.remove('hidden');
 
             const normMap = new Map();
             Object.entries(userAnswers).forEach(([k, v]) => normMap.set(String(k).trim().toLowerCase(), v));
@@ -623,12 +701,6 @@
                 if (norm) return norm;
                 return String(userAnswers[String(idx)] ?? userAnswers[`q_${idx}`] ?? '').trim();
             };
-
-            const hasAns = Object.keys(userAnswers).length > 0;
-            if (!quizzes.length) {
-                body.innerHTML = '<div class="p-6 bg-stone-50 rounded-xl border text-center text-sm text-stone-500">Quiz ප්‍රශ්න හමු නොවීය.</div>';
-                return;
-            }
 
             let correctCount = 0, wrongCount = 0;
             quizzes.forEach((q, idx) => {
@@ -684,7 +756,72 @@
             body.innerHTML = `<div class="p-6 bg-rose-50 border border-rose-200 rounded-xl text-center text-sm text-rose-700">${esc(err.message)}</div>`;
         }
     }
-    function closeAnswersModal() { document.getElementById('answers-modal').classList.add('hidden'); }
+
+    function closeAnswersModal() {
+        document.getElementById('answers-modal').classList.add('hidden');
+        document.getElementById('ans-modal-excel-btn')?.classList.add('hidden');
+        activeAnswersExportData = null;
+    }
+
+    function downloadActiveAnswersExcel() {
+        if (!activeAnswersExportData) return;
+        const { record, questions, userAnswers, hasRecordedUserAnswers } = activeAnswersExportData;
+
+        const normMap = new Map();
+        Object.entries(userAnswers || {}).forEach(([k, v]) => normMap.set(String(k).trim().toLowerCase(), String(v ?? '').trim()));
+        const getPickRaw = (qText, idx) => {
+            if (userAnswers[qText] != null && String(userAnswers[qText]).trim() !== '') return String(userAnswers[qText]).trim();
+            const norm = normMap.get(String(qText || '').trim().toLowerCase());
+            if (norm) return norm;
+            return String(userAnswers[String(idx)] ?? userAnswers[`q_${idx}`] ?? '').trim();
+        };
+
+        const overallScore = record.score != null ? `${record.score} / ${record.total_marks ?? '-'}` : '-';
+        const statusText = record.retake_allowed
+            ? 'Retake Pending'
+            : (record.passed === false || String(record.status || '').toLowerCase() === 'failed' ? 'Failed' : 'Passed');
+
+        const baseHeaders = [
+            'QAT G ID',
+            'QAT Name',
+            'Course ID',
+            'Course Name',
+            'Department',
+            'Overall Score',
+            'Status',
+            'Complete Date'
+        ];
+
+        const row = {
+            'QAT G ID': record.gid || '-',
+            'QAT Name': record.qat_name || 'QAT',
+            'Course ID': record.course_id || '-',
+            'Course Name': record.course_name || '-',
+            'Department': record.department || '-',
+            'Overall Score': overallScore,
+            'Status': statusText,
+            'Complete Date': record.complete_date || '-'
+        };
+
+        const qHeaders = [];
+        questions.forEach((q, idx) => {
+            const header = `Q${idx + 1} Answer`;
+            qHeaders.push(header);
+            const userPick = resolveOptionKey(getPickRaw(q.question, idx), q.options);
+            row[header] = !hasRecordedUserAnswers
+                ? 'Not Recorded'
+                : (userPick ? formatOptionLabel(userPick, q.options) : 'Not Answered');
+        });
+
+        const headers = [...baseHeaders, ...qHeaders];
+        const wb = XLSX.utils.book_new();
+        const ws = XLSX.utils.json_to_sheet([row], { header: headers });
+        XLSX.utils.book_append_sheet(wb, ws, 'Quiz_Answers');
+
+        const safeGid = String(record.gid || 'QAT').replace(/[^a-zA-Z0-9_-]/g, '_');
+        const safeCid = String(record.course_id || 'Course').replace(/[^a-zA-Z0-9_-]/g, '_');
+        XLSX.writeFile(wb, `Quiz_Answers_${safeGid}_${safeCid}.xlsx`);
+    }
 
     async function grantRetakeAccess(recordId, qatGid, qatName, courseId, courseName) {
         if (!confirm(`QAT (${qatName} - ${qatGid}) ට මෙම Course (${courseId}) එක නැවත (Retake) කිරීමට අවසර දීමට ඔබට සහතිකද?\n\nමෙම ක්‍රියාව General Admin ගේ Audit වාර්තාවේ සටහන් වේ.`)) return;
@@ -773,28 +910,6 @@
         document.getElementById('super-filter-course-id').value = '';
         filteredScoreData = [...globalCompletedData];
         renderScoreTable(filteredScoreData);
-    }
-
-    function downloadSuperExcel() {
-        const data = filteredScoreData.length ? filteredScoreData : globalCompletedData;
-        if (!data.length) return alert('No records to export.');
-        const rows = data.map(i => {
-            const retake = isRetakeRecord(i);
-            const statusText = i.retake_allowed
-                ? 'Retake Pending'
-                : (i.passed === false || String(i.status || '').toLowerCase() === 'failed' ? 'Failed' : 'Passed');
-            return {
-                'QAT G ID': i.gid,
-                'Course ID': retake ? `${i.course_id} (R)` : i.course_id,
-                'Course Title': i.course_name,
-                'Attempt': retake ? 'Retake' : 'Initial',
-                'Score (%)': i.score != null ? Math.round(Number(i.score) / (Number(i.total_marks) || 1) * 100) + '%' : '-',
-                'Status': statusText
-            };
-        });
-        const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Scores');
-        XLSX.writeFile(wb, 'QAT_Scores.xlsx');
     }
 
     async function openHandoverModal() {
