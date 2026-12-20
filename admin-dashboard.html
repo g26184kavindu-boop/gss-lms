@@ -53,7 +53,7 @@
     <div class="flex justify-between items-center mb-3">
       <div>
         <h3 class="text-lg font-bold text-stone-900">My Courses Status</h3>
-        <p class="text-xs text-stone-400">ඔබ විසින් නිර්මාණය කළ පාඨමාලා සහ ඒවා සම්පූර්ණ කළ ඔබගේ QAT ලා ගණන.</p>
+        <p class="text-xs text-stone-400">The courses created by you and the number of QATs who have completed them.</p>
       </div>
       <a href="course-add.html" class="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-600 rounded-lg text-xs font-semibold transition">+ Add New Course</a>
     </div>
@@ -78,7 +78,7 @@
     <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-3">
       <div>
         <h2 class="text-xl font-bold text-stone-900">My QATs Performance &amp; Retake Management</h2>
-        <p class="text-stone-500 text-sm">ඔබගේ Courses සම්පූර්ණ කළ QAT ලාගේ ලකුණු, පිළිතුරු පරීක්ෂාව සහ Retake අවසර ලබාදීම.</p>
+        <p class="text-stone-500 text-sm">QAT marks for completed courses, reviewing answers, and granting permission to re-sit examinations.</p>
       </div>
       <div class="flex items-center gap-2">
         <button onclick="resetFilters()" class="px-3 py-1.5 bg-stone-100 hover:bg-stone-200 text-stone-600 text-xs font-semibold rounded-xl transition">Reset</button>
@@ -286,7 +286,7 @@
     list.innerHTML = pendingQats.map(q => `
       <div class="bg-white border border-amber-200 rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-sm">
         <div class="space-y-1">
-          <p class="text-sm font-bold text-stone-900">මෙම QAT විසින් ගිණුමක් සෑදීමට ඉල්ලා ඇත — ඔබ ඔහුව තහවුරු කරනවාද?</p>
+          <p class="text-sm font-bold text-stone-900">This QAT has requested to create an account — do you approve it?</p>
           <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-stone-600">
             <span><strong class="text-stone-800">${esc(q.name)}</strong> <span class="font-mono font-semibold text-blue-600">(${esc(q.qat_g_id)})</span></span>
             <span>User: ${esc(q.user_name)}</span>
@@ -318,11 +318,11 @@
   }
 
   async function rejectQatAccount(qatGid, qatName) {
-    if (!confirm(`QAT ${qatName} (${qatGid}) ගේ ගිණුම් ඉල්ලීම ප්‍රතික්ෂේප කර ඉවත් කරන්නද?`)) return;
+    if (!confirm(`QAT ${qatName} (${qatGid}) Should the account request be rejected and removed?`)) return;
     try {
       const { error } = await db.from('qats').delete().eq('qat_g_id', qatGid);
       if (error) throw error;
-      alert(`QAT (${qatGid}) ඉල්ලීම ප්‍රතික්ෂේප කරන ලදී.`);
+      alert(`QAT (${qatGid}) The request was rejected.`);
       await load();
     } catch (e) { alert('Error: ' + e.message); }
   }
@@ -354,7 +354,7 @@
         <td class="py-3 text-xs text-stone-500">${esc(createdDate)}</td>
         <td class="py-3">${badge(`${n} Completed`, n ? 'bg-emerald-50 text-emerald-600' : 'bg-gray-100 text-stone-500')}</td>
       `);
-    }).join('') : empty(4, 'ඔබ තවමත් පාඨමාලා සාදා නැත. Add Course වෙත ගොස් නව Course එකක් සාදන්න.');
+    }).join('') : empty(4, 'You have not created any courses yet. Go to Add Course to create a new course.');
 
     const fill = (id, label, vals) => {
       const el = document.getElementById(id);
@@ -420,7 +420,7 @@
           </div>
         </td>
       `);
-    }).join('') : empty(8, 'ඔබගේ පාඨමාලා සඳහා මෙතෙක් QAT ප්‍රතිඵල වාර්තා වී නොමැත.');
+    }).join('') : empty(8, 'No QAT results have been recorded for your courses so far.');
   }
 
   async function openAnswersModal(recordId) {
@@ -433,7 +433,7 @@
 
     document.getElementById('ans-modal-title').textContent = `${r.course_id} — ${r.course_name || r.course_id}`;
     document.getElementById('ans-modal-sub').innerHTML = `QAT: <b class="text-stone-700">${esc(r.qat_name || r.gid)}</b> (<span class="font-mono text-blue-600">${esc(r.gid)}</span>) • Score: <b>${esc(r.score ?? '-')} / ${esc(r.total_marks ?? '-')}</b> • <span class="${isRetakePending ? 'text-amber-600' : isFailed ? 'text-rose-600' : 'text-emerald-600'} font-semibold">${isRetakePending ? 'Retake Pending' : isFailed ? 'Failed' : 'Passed'}</span>`;
-    body.innerHTML = '<div class="py-10 text-center text-stone-400 text-sm">ප්‍රශ්න සහ පිළිතුරු පූරණය වෙමින් පවතී...</div>';
+    body.innerHTML = '<div class="py-10 text-center text-stone-400 text-sm">Questions and answers are loading...</div>';
     modal.classList.remove('hidden');
 
     try {
@@ -469,7 +469,7 @@
 
       const hasAns = Object.keys(userAnswers).length > 0;
       if (!quizzes.length) {
-        body.innerHTML = '<div class="p-6 bg-stone-50 rounded-xl border text-center text-sm text-stone-500">Quiz ප්‍රශ්න හමු නොවීය.</div>';
+        body.innerHTML = '<div class="p-6 bg-stone-50 rounded-xl border text-center text-sm text-stone-500">Quiz No questions were found.</div>';
         return;
       }
 
@@ -488,7 +488,7 @@
           </div>
           ${hasAns ? `<div class="font-semibold text-stone-700"><span class="text-emerald-700">නිවැරදි: ${correctCount}</span><span class="mx-2 text-stone-300">|</span><span class="text-rose-700">වැරදි: ${wrongCount}</span></div>` : ''}
         </div>
-        ${!hasAns ? '<div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800">මෙම උත්සාහයේ QAT තේරූ පිළිතුරු දත්ත ගබඩාවේ සටහන් වී නොමැති බැවින් නිවැරදි පිළිතුරු කොළ පැහැයෙන් පෙන්වයි.</div>' : ''}
+        ${!hasAns ? '<div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800">Since the selected answers for this QAT attempt have not been recorded in the database, the correct answers are indicated in green.</div>' : ''}
         ${quizzes.map((q, i) => {
           const marks = Number(q.marks) > 0 ? Number(q.marks) : 1;
           const ck = resolveOptionKey(q.answer, q.options);
