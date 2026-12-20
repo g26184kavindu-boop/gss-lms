@@ -123,23 +123,25 @@
                         </div>
 
                         <!-- Marks & Quiz Time Limit Setting Box -->
-                        <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 p-3.5 bg-blue-50/70 border border-blue-100 rounded-xl">
-                            <div>
-                                <label class="block text-[11px] font-bold uppercase text-stone-600 mb-1">Marks / Question</label>
-                                <div class="flex gap-2">
-                                    <input type="number" id="default-marks" min="0.5" step="0.5" value="1" class="w-20 px-2 py-1 text-xs border border-gray-300 rounded-lg bg-white">
-                                    <button type="button" id="apply-marks-btn" class="px-2 py-1 text-[11px] font-semibold text-blue-700 bg-white border border-blue-200 hover:bg-blue-100 rounded-lg transition">Apply</button>
+                        <div class="p-3.5 bg-blue-50/70 border border-blue-100 rounded-xl space-y-3">
+                            <div class="grid grid-cols-1 sm:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_minmax(0,1.1fr)] gap-3 items-end">
+                                <div class="min-w-0">
+                                    <label class="block text-[11px] font-bold uppercase leading-tight text-stone-600 mb-1.5">Marks / Question</label>
+                                    <div class="flex items-center gap-1.5">
+                                        <input type="number" id="default-marks" min="0.5" step="0.5" value="1" class="w-full min-w-0 flex-1 h-9 px-2.5 text-xs border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                        <button type="button" id="apply-marks-btn" class="h-9 px-3 shrink-0 text-[11px] font-semibold text-blue-700 bg-white border border-blue-200 hover:bg-blue-100 rounded-lg transition">Apply</button>
+                                    </div>
+                                </div>
+                                <div class="min-w-0">
+                                    <label class="block text-[11px] font-bold uppercase leading-tight text-stone-600 mb-1.5">Pass Mark (%)</label>
+                                    <input type="number" id="pass-percent" min="1" max="100" value="50" class="w-full h-9 px-2.5 text-xs border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                </div>
+                                <div class="min-w-0">
+                                    <label class="block text-[11px] font-bold uppercase leading-tight text-blue-900 mb-1.5">Time Limit (Mins) <span class="text-rose-500">*</span></label>
+                                    <input type="number" id="quiz-time-limit" min="1" max="180" value="15" required class="w-full h-9 px-2.5 text-xs border border-blue-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
                                 </div>
                             </div>
-                            <div>
-                                <label class="block text-[11px] font-bold uppercase text-stone-600 mb-1">Pass Mark (%)</label>
-                                <input type="number" id="pass-percent" min="1" max="100" value="50" class="w-full px-2 py-1 text-xs border border-gray-300 rounded-lg bg-white">
-                            </div>
-                            <div>
-                                <label class="block text-[11px] font-bold uppercase text-blue-900 mb-1">Time Limit (Mins) <span class="text-rose-500">*</span></label>
-                                <input type="number" id="quiz-time-limit" min="1" max="180" value="15" required class="w-full px-2 py-1 text-xs border border-blue-300 rounded-lg bg-white">
-                            </div>
-                            <div class="text-xs text-stone-700 space-y-0.5">
+                            <div class="pt-2.5 border-t border-blue-100 flex flex-wrap items-center justify-between gap-2 text-xs text-stone-700">
                                 <p>Questions: <b id="sum-q">0</b></p>
                                 <p>Total Marks: <b id="sum-total" class="text-blue-700">0</b></p>
                             </div>
