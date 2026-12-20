@@ -184,16 +184,85 @@
     const finalQuizSection = document.getElementById('final-quiz-section');
     const finalQuizContainer = document.getElementById('final-quiz-questions-container');
 
+    /* Pause Time Helpers (HH:MM:SS UI <-> Integer Seconds in DB) */
+    function splitPauseTime(totalSec) {
+        if (totalSec === null || totalSec === undefined || totalSec === '' || isNaN(totalSec) || Number(totalSec) < 0) {
+            return { h: 0, m: 0, s: 0, hasValue: false };
+        }
+        const sec = Math.floor(Number(totalSec));
+        return {
+            h: Math.floor(sec / 3600),
+            m: Math.floor((sec % 3600) / 60),
+            s: sec % 60,
+            hasValue: true
+        };
+    }
+
+    function formatPauseTime(totalSec) {
+        const { h, m, s } = splitPauseTime(totalSec);
+        return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function getPauseBlockSeconds(block) {
+        const hRaw = block.querySelector('.pause-hr')?.value ?? '';
+        const mRaw = block.querySelector('.pause-min')?.value ?? '';
+        const sRaw = block.querySelector('.pause-sec')?.value ?? '';
+        if (hRaw === '' && mRaw === '' && sRaw === '') return null;
+        const h = Math.max(0, parseInt(hRaw, 10) || 0);
+        const m = Math.min(59, Math.max(0, parseInt(mRaw, 10) || 0));
+        const s = Math.min(59, Math.max(0, parseInt(sRaw, 10) || 0));
+        return h * 3600 + m * 60 + s;
+    }
+
+    function syncPauseBlockPreview(block) {
+        const preview = block.querySelector('.pause-time-preview');
+        if (!preview) return;
+        const total = getPauseBlockSeconds(block);
+        if (total === null) {
+            preview.textContent = '';
+            preview.classList.add('hidden');
+        } else {
+            preview.textContent = `${formatPauseTime(total)} (${total}s)`;
+            preview.classList.remove('hidden');
+        }
+    }
+
+    function setPauseBlockTime(block, totalSec) {
+        const parts = splitPauseTime(totalSec);
+        const hrEl = block.querySelector('.pause-hr');
+        const minEl = block.querySelector('.pause-min');
+        const secEl = block.querySelector('.pause-sec');
+        if (hrEl) hrEl.value = parts.hasValue && parts.h > 0 ? parts.h : '';
+        if (minEl) minEl.value = parts.hasValue && parts.m > 0 ? parts.m : '';
+        if (secEl) secEl.value = parts.hasValue && parts.s > 0 ? parts.s : '';
+        syncPauseBlockPreview(block);
+    }
+
     /* Build 3 Pause Points */
     (function buildPausePoints() {
         let html = '';
         for (let p = 1; p <= 3; p++) {
             html += `<div class="p-4 border border-blue-200 rounded-xl bg-white space-y-4 pause-block" data-pause="${p}">
-            <div class="flex justify-between items-center bg-blue-50 p-2.5 rounded-lg">
-                <span class="text-xs font-bold uppercase text-blue-700">Pause Point ${p}</span>
-                <div class="flex items-center space-x-2">
-                    <span class="text-xs font-semibold text-stone-600">Timestamp (Sec):</span>
-                    <input type="number" placeholder="e.g. ${p * 30}" class="w-24 px-2.5 py-1 text-xs border border-gray-300 rounded-lg bg-white pause-time">
+            <div class="flex flex-wrap justify-between items-center gap-2 bg-blue-50 p-2.5 rounded-lg">
+                <div>
+                    <span class="text-xs font-bold uppercase text-blue-700 block">Pause Point ${p}</span>
+                    <span class="pause-time-preview text-[11px] font-mono text-blue-600/80 tabular-nums hidden"></span>
+                </div>
+                <div class="flex items-end gap-1">
+                    <div class="flex flex-col items-center">
+                        <span class="text-[10px] font-bold uppercase text-stone-500 mb-0.5">Hr</span>
+                        <input type="number" min="0" placeholder="00" aria-label="Pause Point ${p} Hours" class="w-12 px-1.5 py-1 text-xs text-center font-mono tabular-nums border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 pause-hr">
+                    </div>
+                    <span class="pb-1 text-xs font-bold text-stone-400">:</span>
+                    <div class="flex flex-col items-center">
+                        <span class="text-[10px] font-bold uppercase text-stone-500 mb-0.5">Min</span>
+                        <input type="number" min="0" max="59" placeholder="00" aria-label="Pause Point ${p} Minutes" class="w-12 px-1.5 py-1 text-xs text-center font-mono tabular-nums border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 pause-min">
+                    </div>
+                    <span class="pb-1 text-xs font-bold text-stone-400">:</span>
+                    <div class="flex flex-col items-center">
+                        <span class="text-[10px] font-bold uppercase text-stone-500 mb-0.5">Sec</span>
+                        <input type="number" min="0" max="59" placeholder="00" aria-label="Pause Point ${p} Seconds" class="w-12 px-1.5 py-1 text-xs text-center font-mono tabular-nums border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 pause-sec">
+                    </div>
                 </div>
             </div>
             <div class="space-y-3 pl-2 sm:pl-4 border-l-2 border-stone-100">`;
@@ -217,7 +286,26 @@
             html += `</div></div>`;
         }
         const cpHolder = document.getElementById('video-checkpoints-container');
-        if (cpHolder) cpHolder.innerHTML = html;
+        if (cpHolder) {
+            cpHolder.innerHTML = html;
+            cpHolder.querySelectorAll('.pause-block').forEach(block => {
+                ['.pause-hr', '.pause-min', '.pause-sec'].forEach(sel => {
+                    const input = block.querySelector(sel);
+                    if (!input) return;
+                    input.addEventListener('input', () => syncPauseBlockPreview(block));
+                    input.addEventListener('blur', () => {
+                        if (input.value !== '' && sel !== '.pause-hr') {
+                            const clamped = Math.min(59, Math.max(0, parseInt(input.value, 10) || 0));
+                            input.value = clamped === 0 ? '' : String(clamped);
+                        } else if (input.value !== '' && sel === '.pause-hr') {
+                            const clamped = Math.max(0, parseInt(input.value, 10) || 0);
+                            input.value = clamped === 0 ? '' : String(clamped);
+                        }
+                        syncPauseBlockPreview(block);
+                    });
+                });
+            });
+        }
     })();
 
     function getDefaultMarks() {
@@ -464,7 +552,7 @@
                 document.querySelectorAll('.pause-block').forEach((block, pi) => {
                     const cp = vQs[pi];
                     if (cp) {
-                        block.querySelector('.pause-time').value = cp.pause_time || '';
+                        setPauseBlockTime(block, cp.pause_time);
                         block.querySelectorAll('.cp-box').forEach((box, qi) => {
                             const q = cp.questions?.[qi];
                             if (q) {
@@ -551,7 +639,7 @@
         const videoQuestions = [];
         if (currentFormat === 'video' || currentFormat === 'all') {
             document.querySelectorAll('.pause-block').forEach(block => {
-                const t = parseInt(block.querySelector('.pause-time').value, 10);
+                const t = getPauseBlockSeconds(block);
                 const qs = [];
                 block.querySelectorAll('.cp-box').forEach(box => {
                     const question = box.querySelector('.cp-text').value.trim();
@@ -562,7 +650,7 @@
                         qs.push({ question, options: { A: o[0], B: o[1], C: o[2], D: o[3] }, answer: ans });
                     }
                 });
-                if (qs.length) videoQuestions.push({ pause_point: Number(block.dataset.pause), pause_time: isNaN(t) ? null : t, questions: qs });
+                if (qs.length) videoQuestions.push({ pause_point: Number(block.dataset.pause), pause_time: t, questions: qs });
             });
         }
 
