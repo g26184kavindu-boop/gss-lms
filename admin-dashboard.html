@@ -296,8 +296,8 @@
           </div>
         </div>
         <div class="flex items-center gap-2 flex-shrink-0">
-          <button onclick="confirmQatAccount('${esc(q.qat_g_id)}')" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-sm transition">✓ තහවුරු කරන්න (Confirm)</button>
-          <button onclick="rejectQatAccount('${esc(q.qat_g_id)}', '${esc(q.name || q.qat_g_id)}')" class="px-4 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold rounded-xl transition">✕ ප්‍රතික්ෂේප කරන්න (Reject)</button>
+          <button onclick="confirmQatAccount('${esc(q.qat_g_id)}')" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-sm transition">✓ Confirm</button>
+          <button onclick="rejectQatAccount('${esc(q.qat_g_id)}', '${esc(q.name || q.qat_g_id)}')" class="px-4 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold rounded-xl transition">✕ Reject </button>
         </div>
       </div>
     `).join('');
@@ -312,7 +312,7 @@
         department: q?.department || myDept
       }).eq('qat_g_id', qatGid);
       if (error) throw error;
-      alert(`QAT (${qatGid}) ගිණුම සාර්ථකව තහවුරු කරන ලදී!`);
+      alert(`QAT (${qatGid}) Account successfully verified!`);
       await load();
     } catch (e) { alert('Error: ' + e.message); }
   }
@@ -483,10 +483,10 @@
       body.innerHTML = `
         <div class="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-stone-50 border border-stone-200 text-xs">
           <div class="flex flex-wrap items-center gap-4">
-            <span class="inline-flex items-center gap-1.5 font-semibold text-emerald-700"><span class="w-3 h-3 rounded-full bg-emerald-500 inline-block"></span>නිවැරදි පිළිතුර (Correct Answer)</span>
-            <span class="inline-flex items-center gap-1.5 font-semibold text-rose-700"><span class="w-3 h-3 rounded-full bg-rose-500 inline-block"></span>වැරදුණු පිළිතුර (Wrong Answer)</span>
+            <span class="inline-flex items-center gap-1.5 font-semibold text-emerald-700"><span class="w-3 h-3 rounded-full bg-emerald-500 inline-block"></span>Correct Answer</span>
+            <span class="inline-flex items-center gap-1.5 font-semibold text-rose-700"><span class="w-3 h-3 rounded-full bg-rose-500 inline-block"></span>Wrong Answer</span>
           </div>
-          ${hasAns ? `<div class="font-semibold text-stone-700"><span class="text-emerald-700">නිවැරදි: ${correctCount}</span><span class="mx-2 text-stone-300">|</span><span class="text-rose-700">වැරදි: ${wrongCount}</span></div>` : ''}
+          ${hasAns ? `<div class="font-semibold text-stone-700"><span class="text-emerald-700">Correct: ${correctCount}</span><span class="mx-2 text-stone-300">|</span><span class="text-rose-700">Wrong: ${wrongCount}</span></div>` : ''}
         </div>
         ${!hasAns ? '<div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800">Since the selected answers for this QAT attempt have not been recorded in the database, the correct answers are indicated in green.</div>' : ''}
         ${quizzes.map((q, i) => {
@@ -498,7 +498,7 @@
           const isSkip = hasAns && !up;
 
           const cardCls = (isWrong || isSkip) ? 'bg-rose-50/30 border-rose-200' : isOk ? 'bg-emerald-50/30 border-emerald-200' : 'bg-stone-50 border-stone-200';
-          const statusChip = hasAns ? `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${isOk ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">${isOk ? '✓ නිවැරදියි' : isSkip ? '! පිළිතුරු දී නැත' : '✗ වැරදියි'}</span>` : '';
+          const statusChip = hasAns ? `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${isOk ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">${isOk ? '✓ Correct' : isSkip ? '! Not answered' : '✗ Wrong'}</span>` : '';
 
           const optsHtml = ['A', 'B', 'C', 'D'].map(k => {
             const txt = q.options?.[k];
@@ -506,10 +506,10 @@
             let cls = 'bg-white border-stone-200 text-stone-700', tag = '';
             if (k === ck) {
               cls = 'bg-emerald-50 border-emerald-500 text-emerald-950 font-semibold ring-1 ring-emerald-400';
-              tag = `<span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-600 text-white whitespace-nowrap">${hasAns && k === up ? '✓ QAT තේරූ පිළිතුර (නිවැරදියි)' : '✓ නිවැරදි පිළිතුර'}</span>`;
+              tag = `<span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-600 text-white whitespace-nowrap">${hasAns && k === up ? '✓ QAT Selected Answer (Correct)' : '✓ Correct Answer'}</span>`;
             } else if (hasAns && k === up && up !== ck) {
               cls = 'bg-rose-50 border-rose-500 text-rose-950 font-semibold ring-1 ring-rose-400';
-              tag = '<span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-rose-600 text-white whitespace-nowrap">✗ QAT තේරූ පිළිතුර (වැරදියි)</span>';
+              tag = '<span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-rose-600 text-white whitespace-nowrap">✗ QAT Selected Answer (Wrong)</span>';
             }
             return `<div class="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl border ${cls}"><span><b>${k})</b> ${esc(txt)}</span>${tag}</div>`;
           }).join('');
@@ -530,7 +530,7 @@
   function closeAnswersModal() { document.getElementById('answers-modal').classList.add('hidden'); }
 
   async function grantRetakeByTrainer(recordId, qatGid, qatName, courseId, courseName) {
-    if (!confirm(`QAT (${qatName} - ${qatGid}) හට මෙම Course (${courseId}) එක නැවත (Retake) කිරීමට අවසර ලබාදීමට ඔබට සහතිකද?\n\nමෙම ක්‍රියාව General Admin ගේ Audit වාර්තාවට සටහන් වේ.`)) return;
+    if (!confirm(`QAT (${qatName} - ${qatGid}) හට මෙම Course (${courseId}) Are you authorized to grant permission for a retake?\n\nThis action has been recorded in the general administrator's audit report.`)) return;
     try {
       const { error: updErr } = await db.from('qat_completed_courses').update({ retake_allowed: true, passed: false }).eq('id', recordId);
       if (updErr) throw updErr;
@@ -538,7 +538,7 @@
         super_admin_gid: myGid, super_admin_name: `${S.name || 'Trainer'} (Trainer)`, department: myDept,
         qat_gid: qatGid, qat_name: qatName, course_id: courseId, course_name: courseName
       }]);
-      alert(`QAT (${qatGid}) ට Course එක නැවත කිරීමට සාර්ථකව අවසර ලබා දුන්නා! General Admin හට මෙය සටහන් විය.`);
+      alert(`QAT (${qatGid}) Permission to retake the course has been successfully granted! This has been recorded by the General Admin.`);
       await load();
     } catch (e) { alert('Error: ' + e.message); }
   }
