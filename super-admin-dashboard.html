@@ -805,7 +805,11 @@
 
         const qHeaders = [];
         questions.forEach((q, idx) => {
-            const header = `Q${idx + 1} Answer`;
+            const correctKey = resolveOptionKey(q.answer, q.options);
+            const correctLabel = correctKey ? formatOptionLabel(correctKey, q.options) : '';
+            const header = correctLabel
+                ? `Q${idx + 1} (Correct: ${correctLabel})`
+                : `Q${idx + 1} Answer`;
             qHeaders.push(header);
             const userPick = resolveOptionKey(getPickRaw(q.question, idx), q.options);
             row[header] = !hasRecordedUserAnswers
@@ -816,6 +820,9 @@
         const headers = [...baseHeaders, ...qHeaders];
         const wb = XLSX.utils.book_new();
         const ws = XLSX.utils.json_to_sheet([row], { header: headers });
+        ws['!cols'] = headers.map(h => ({
+            wch: Math.min(45, Math.max(12, String(h).length + 3, String(row[h] ?? '').length + 3))
+        }));
         XLSX.utils.book_append_sheet(wb, ws, 'Quiz_Answers');
 
         const safeGid = String(record.gid || 'QAT').replace(/[^a-zA-Z0-9_-]/g, '_');
