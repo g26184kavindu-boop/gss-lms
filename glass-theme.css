@@ -1,5 +1,5 @@
 /* ============================================================
-   GSS LMS — Transparent Frosted Glassmorphism Theme
+   GSS LMS — Transparent Frosted Glassmorphism Theme (v2)
    Library Wallpaper + GSS Logo (Deep Navy / Slate / Teal)
    ============================================================ */
 
@@ -31,10 +31,20 @@ html {
 
 body.glass-theme {
   min-height: 100%;
+  background: transparent !important;
   background-color: transparent !important;
   color: var(--glass-ink);
   font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   overflow-x: hidden;
+}
+
+/* Override style.css's global h1 white background */
+body.glass-theme h1,
+body.glass-theme h2,
+body.glass-theme h3,
+body.glass-theme h4 {
+  background: transparent !important;
+  background-color: transparent !important;
 }
 
 /* Full-bleed library wallpaper pinned behind all pages */
@@ -172,8 +182,8 @@ body.glass-theme .hero-content {
   align-items: center;
   text-align: center;
   width: 100%;
-  max-width: 760px;
-  padding: 52px 44px;
+  max-width: 900px;
+  padding: 58px 48px;
   border-radius: 28px;
   background: var(--glass-bg);
   backdrop-filter: blur(18px) saturate(125%);
@@ -186,31 +196,66 @@ body.glass-theme .hero-content::before {
   content: "";
   position: absolute;
   top: 0;
-  left: 0;
-  right: 0;
-  height: 4px;
-  border-radius: 28px 28px 0 0;
+  left: 24px;
+  right: 24px;
+  height: 3px;
+  border-radius: 9999px;
   background: linear-gradient(90deg, #47b5b2 0%, #2e6a85 50%, #153a63 100%);
 }
 
-/* Keep the exact original text animations intact */
-body.glass-theme .slide-text {
-  color: #ffffff;
-  font-size: clamp(1.75rem, 3.6vw, 2.65rem);
-  font-weight: 800;
-  line-height: 1.15;
-  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.3);
-  animation: gssMoveFromLeft 1.2s ease-out forwards;
+/* 6 GSS brand dots inside hero glass card */
+.gss-hero-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 22px;
 }
 
-body.glass-theme .sub-text {
-  color: rgba(242, 246, 248, 0.88);
-  font-size: clamp(1rem, 1.8vw, 1.2rem);
-  font-weight: 500;
-  margin-top: 12px;
+.gss-hero-dots span {
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+  display: inline-block;
+}
+
+/* Pure white single-line hero headline with original slide-in animation */
+body.glass-theme main h1.slide-text,
+body.glass-theme .hero-content .slide-text {
+  background: transparent !important;
+  background-color: transparent !important;
+  color: #ffffff !important;
+  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+  font-size: clamp(1.5rem, 3vw, 2.45rem) !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  margin: 0 0 12px 0;
+  padding: 0;
+  text-align: center;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.3);
+  animation: gssMoveFromLeft 1.2s ease-out forwards !important;
+}
+
+body.glass-theme main h2.sub-text,
+body.glass-theme .hero-content .sub-text {
+  background: transparent !important;
+  background-color: transparent !important;
+  color: rgba(242, 246, 248, 0.88) !important;
+  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+  font-size: clamp(1rem, 1.6vw, 1.2rem) !important;
+  font-weight: 500 !important;
+  margin: 4px 0 0 0;
+  padding: 0;
   opacity: 0;
-  animation: gssFadeIn 1.2s ease-out forwards;
-  animation-delay: 1s;
+  animation: gssFadeIn 1.2s ease-out forwards !important;
+  animation-delay: 1s !important;
+}
+
+@media (min-width: 768px) {
+  body.glass-theme main h1.slide-text {
+    white-space: nowrap;
+  }
 }
 
 @keyframes gssMoveFromLeft {
@@ -335,39 +380,22 @@ body.glass-theme tr:hover.hover\:bg-gray-50 {
 body.glass-theme .text-stone-900,
 body.glass-theme .text-gray-900,
 body.glass-theme .text-slate-900,
-body.glass-theme .text-black {
-  color: rgba(255, 255, 255, 0.97);
-}
-
+body.glass-theme .text-black { color: rgba(255, 255, 255, 0.97); }
 body.glass-theme .text-stone-800,
 body.glass-theme .text-gray-800,
-body.glass-theme .text-slate-800 {
-  color: rgba(242, 246, 248, 0.93);
-}
-
+body.glass-theme .text-slate-800 { color: rgba(242, 246, 248, 0.93); }
 body.glass-theme .text-stone-700,
 body.glass-theme .text-gray-700,
-body.glass-theme .text-slate-700 {
-  color: rgba(226, 236, 242, 0.88);
-}
-
+body.glass-theme .text-slate-700 { color: rgba(226, 236, 242, 0.88); }
 body.glass-theme .text-stone-600,
 body.glass-theme .text-gray-600,
-body.glass-theme .text-slate-600 {
-  color: rgba(206, 222, 232, 0.8);
-}
-
+body.glass-theme .text-slate-600 { color: rgba(206, 222, 232, 0.8); }
 body.glass-theme .text-stone-500,
 body.glass-theme .text-gray-500,
-body.glass-theme .text-slate-500 {
-  color: rgba(188, 210, 224, 0.74);
-}
-
+body.glass-theme .text-slate-500 { color: rgba(188, 210, 224, 0.74); }
 body.glass-theme .text-stone-400,
 body.glass-theme .text-gray-400,
-body.glass-theme .text-slate-400 {
-  color: rgba(170, 196, 212, 0.66);
-}
+body.glass-theme .text-slate-400 { color: rgba(170, 196, 212, 0.66); }
 
 /* Hairline borders */
 body.glass-theme .border-gray-100,
@@ -413,10 +441,7 @@ body.glass-theme select optgroup {
   color: #eff8fb;
 }
 
-body.glass-theme input[type="file"] {
-  color: rgba(226, 236, 242, 0.88);
-}
-
+body.glass-theme input[type="file"] { color: rgba(226, 236, 242, 0.88); }
 body.glass-theme input[type="file"]::file-selector-button {
   background-color: rgba(71, 181, 178, 0.24);
   color: #ccf4f2;
