@@ -1,0 +1,479 @@
+/* ============================================================
+   GSS LMS — Transparent Frosted Glassmorphism Theme
+   Library Wallpaper + GSS Logo (Deep Navy / Slate / Teal)
+   ============================================================ */
+
+:root {
+  --gss-navy-deep: #0b1c33;
+  --gss-navy: #153a63;
+  --gss-slate: #224e70;
+  --gss-cyan: #2e6a85;
+  --gss-teal: #47b5b2;
+  --gss-teal-soft: #7ee0dc;
+
+  --glass-bg: rgba(14, 21, 32, 0.48);
+  --glass-bg-elevated: rgba(11, 18, 28, 0.68);
+  --glass-bg-nested: rgba(255, 255, 255, 0.08);
+  --glass-border: rgba(255, 255, 255, 0.19);
+  --glass-border-subtle: rgba(255, 255, 255, 0.12);
+  --glass-shadow: 0 18px 44px rgba(4, 10, 20, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  --glass-ink-strong: rgba(255, 255, 255, 0.97);
+  --glass-ink: rgba(242, 246, 248, 0.9);
+  --glass-ink-muted: rgba(212, 224, 232, 0.76);
+  --glass-input-bg: rgba(10, 16, 26, 0.48);
+  --glass-input-border: rgba(255, 255, 255, 0.22);
+}
+
+html {
+  min-height: 100%;
+  background-color: #10141c;
+}
+
+body.glass-theme {
+  min-height: 100%;
+  background-color: transparent !important;
+  color: var(--glass-ink);
+  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  overflow-x: hidden;
+}
+
+/* Full-bleed library wallpaper pinned behind all pages */
+.glass-backdrop-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.glass-backdrop-layer img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 42%;
+  transform: scale(1.09);
+  display: block;
+}
+
+/* Subtle obsidian-navy overlay preserving warm library lamp glow */
+.glass-scrim-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  background:
+    radial-gradient(circle at 22% 18%, rgba(71, 181, 178, 0.08), transparent 48%),
+    radial-gradient(circle at 82% 80%, rgba(15, 42, 74, 0.34), transparent 52%),
+    linear-gradient(
+      145deg,
+      rgba(10, 14, 22, 0.24) 0%,
+      rgba(12, 18, 28, 0.34) 50%,
+      rgba(8, 16, 28, 0.42) 100%
+    );
+  pointer-events: none;
+}
+
+/* Keep normal page wrappers cleanly above backdrop without breaking fixed sidebars/modals */
+body.glass-theme > :not(.glass-backdrop-layer):not(.glass-scrim-layer):not(.fixed) {
+  position: relative;
+  z-index: 2;
+}
+
+/* ---------- Landing Page (index.html) ---------- */
+body.glass-theme .site-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 28px;
+  background: rgba(12, 18, 28, 0.48);
+  backdrop-filter: blur(18px) saturate(130%);
+  -webkit-backdrop-filter: blur(18px) saturate(130%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+  width: 100%;
+  box-sizing: border-box;
+  position: relative;
+  z-index: 20;
+}
+
+body.glass-theme .site-header::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: linear-gradient(90deg, #47b5b2 0%, #2e6a85 45%, #153a63 85%, transparent 100%);
+  opacity: 0.8;
+}
+
+body.glass-theme .logo-container img {
+  height: 50px;
+  width: auto;
+  display: block;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.96);
+  padding: 4px 10px;
+  box-shadow: 0 6px 18px rgba(4, 12, 24, 0.28);
+}
+
+body.glass-theme .nav-buttons {
+  display: flex;
+  gap: 12px;
+}
+
+body.glass-theme .btn {
+  padding: 9px 22px;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 9999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.18s ease, background-color 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+body.glass-theme .login-btn {
+  color: rgba(240, 250, 252, 0.96);
+  border: 1px solid rgba(126, 224, 220, 0.34);
+  background: rgba(21, 58, 99, 0.42);
+  backdrop-filter: blur(12px);
+}
+
+body.glass-theme .login-btn:hover {
+  background: rgba(46, 106, 133, 0.56);
+  border-color: rgba(126, 224, 220, 0.58);
+  color: #ffffff;
+}
+
+body.glass-theme .signup-btn {
+  color: #08182b;
+  background: linear-gradient(135deg, #5cc7c4 0%, #3aa3a1 100%);
+  border: 1px solid rgba(164, 244, 240, 0.65);
+  box-shadow: 0 6px 22px rgba(71, 181, 178, 0.35);
+}
+
+body.glass-theme .signup-btn:hover {
+  background: linear-gradient(135deg, #74d4d1 0%, #47b5b2 100%);
+  box-shadow: 0 8px 26px rgba(71, 181, 178, 0.48);
+}
+
+body.glass-theme main {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: calc(100vh - 82px);
+  width: 100%;
+  padding: 24px;
+  background: transparent;
+}
+
+body.glass-theme .hero-content {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  width: 100%;
+  max-width: 760px;
+  padding: 52px 44px;
+  border-radius: 28px;
+  background: var(--glass-bg);
+  backdrop-filter: blur(18px) saturate(125%);
+  -webkit-backdrop-filter: blur(18px) saturate(125%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+
+body.glass-theme .hero-content::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  border-radius: 28px 28px 0 0;
+  background: linear-gradient(90deg, #47b5b2 0%, #2e6a85 50%, #153a63 100%);
+}
+
+/* Keep the exact original text animations intact */
+body.glass-theme .slide-text {
+  color: #ffffff;
+  font-size: clamp(1.75rem, 3.6vw, 2.65rem);
+  font-weight: 800;
+  line-height: 1.15;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.3);
+  animation: gssMoveFromLeft 1.2s ease-out forwards;
+}
+
+body.glass-theme .sub-text {
+  color: rgba(242, 246, 248, 0.88);
+  font-size: clamp(1rem, 1.8vw, 1.2rem);
+  font-weight: 500;
+  margin-top: 12px;
+  opacity: 0;
+  animation: gssFadeIn 1.2s ease-out forwards;
+  animation-delay: 1s;
+}
+
+@keyframes gssMoveFromLeft {
+  0% { transform: translateX(-1500px); opacity: 0; }
+  100% { transform: translateX(0); opacity: 1; }
+}
+
+@keyframes gssFadeIn {
+  0% { opacity: 0; transform: translateY(20px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+/* ---------- Floating Capsule Sidebar ---------- */
+body.glass-theme aside.fixed {
+  top: 12px;
+  bottom: 12px;
+  left: 12px;
+  height: auto;
+  width: 4.25rem;
+  border-radius: 24px;
+  background: rgba(12, 19, 30, 0.54);
+  backdrop-filter: blur(22px) saturate(135%);
+  -webkit-backdrop-filter: blur(22px) saturate(135%);
+  border: 1px solid rgba(255, 255, 255, 0.19);
+  box-shadow: 0 22px 50px rgba(4, 10, 20, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+body.glass-theme aside.fixed:hover {
+  width: 16rem;
+}
+
+body.glass-theme aside.fixed img {
+  background: rgba(255, 255, 255, 0.94);
+  border-radius: 10px;
+  padding: 3px;
+}
+
+body.glass-theme .ml-20 {
+  margin-left: 5.75rem;
+}
+
+body.glass-theme #sidebar-nav a {
+  border-radius: 14px;
+  border: 1px solid transparent;
+  color: rgba(232, 246, 248, 0.78);
+}
+
+body.glass-theme #sidebar-nav a:hover {
+  background: rgba(71, 181, 178, 0.16);
+  color: #ffffff;
+}
+
+body.glass-theme #sidebar-nav a.bg-blue-50 {
+  background: rgba(71, 181, 178, 0.26);
+  border-color: rgba(126, 224, 220, 0.45);
+  color: #ffffff;
+}
+
+body.glass-theme #sidebar-nav a.text-rose-600 {
+  color: #fda4af;
+}
+
+body.glass-theme #sidebar-nav a.text-rose-600:hover {
+  background: rgba(244, 63, 94, 0.22);
+  color: #fecdd3;
+}
+
+/* ---------- Global Glass Surfaces for All Pages ---------- */
+body.glass-theme .bg-gray-50,
+body.glass-theme .bg-stone-50,
+body.glass-theme .bg-slate-50 {
+  background-color: transparent;
+}
+
+body.glass-theme .bg-white {
+  background-color: var(--glass-bg);
+  backdrop-filter: blur(18px) saturate(125%);
+  -webkit-backdrop-filter: blur(18px) saturate(125%);
+  border-color: var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  color: var(--glass-ink);
+}
+
+body.glass-theme .bg-white .bg-white,
+body.glass-theme .bg-white .bg-stone-50,
+body.glass-theme .bg-white .bg-gray-50,
+body.glass-theme .bg-white .bg-slate-50 {
+  background-color: var(--glass-bg-nested);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-color: var(--glass-border-subtle);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+body.glass-theme .bg-white\/95 {
+  background-color: rgba(10, 20, 34, 0.9);
+  backdrop-filter: blur(20px) saturate(135%);
+  color: var(--glass-ink-strong);
+}
+
+body.glass-theme .bg-stone-100,
+body.glass-theme .bg-gray-100,
+body.glass-theme .bg-slate-100 {
+  background-color: rgba(255, 255, 255, 0.12);
+  color: var(--glass-ink-strong);
+}
+
+body.glass-theme thead.bg-stone-50,
+body.glass-theme thead.bg-gray-50,
+body.glass-theme thead.bg-slate-50 {
+  background-color: rgba(10, 18, 30, 0.78);
+  backdrop-filter: blur(14px);
+}
+
+body.glass-theme tr:hover.hover\:bg-gray-50\/50,
+body.glass-theme tr:hover.hover\:bg-stone-50,
+body.glass-theme tr:hover.hover\:bg-gray-50 {
+  background-color: rgba(71, 181, 178, 0.11);
+}
+
+/* ---------- High-Contrast Light Typography ---------- */
+body.glass-theme .text-stone-900,
+body.glass-theme .text-gray-900,
+body.glass-theme .text-slate-900,
+body.glass-theme .text-black {
+  color: rgba(255, 255, 255, 0.97);
+}
+
+body.glass-theme .text-stone-800,
+body.glass-theme .text-gray-800,
+body.glass-theme .text-slate-800 {
+  color: rgba(242, 246, 248, 0.93);
+}
+
+body.glass-theme .text-stone-700,
+body.glass-theme .text-gray-700,
+body.glass-theme .text-slate-700 {
+  color: rgba(226, 236, 242, 0.88);
+}
+
+body.glass-theme .text-stone-600,
+body.glass-theme .text-gray-600,
+body.glass-theme .text-slate-600 {
+  color: rgba(206, 222, 232, 0.8);
+}
+
+body.glass-theme .text-stone-500,
+body.glass-theme .text-gray-500,
+body.glass-theme .text-slate-500 {
+  color: rgba(188, 210, 224, 0.74);
+}
+
+body.glass-theme .text-stone-400,
+body.glass-theme .text-gray-400,
+body.glass-theme .text-slate-400 {
+  color: rgba(170, 196, 212, 0.66);
+}
+
+/* Hairline borders */
+body.glass-theme .border-gray-100,
+body.glass-theme .border-gray-200,
+body.glass-theme .border-gray-300,
+body.glass-theme .border-stone-100,
+body.glass-theme .border-stone-200,
+body.glass-theme .border-stone-300,
+body.glass-theme .border-slate-200,
+body.glass-theme .border-b,
+body.glass-theme .border-t,
+body.glass-theme .divide-gray-50 > :not(:first-child),
+body.glass-theme .divide-stone-100 > :not(:first-child),
+body.glass-theme .divide-gray-100 > :not(:first-child) {
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+/* ---------- Inputs, Selects & Readable Dropdown Options ---------- */
+body.glass-theme input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+body.glass-theme select,
+body.glass-theme textarea {
+  background-color: var(--glass-input-bg);
+  border-color: var(--glass-input-border);
+  color: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(8px);
+}
+
+body.glass-theme input::placeholder,
+body.glass-theme textarea::placeholder {
+  color: rgba(202, 220, 232, 0.5);
+}
+
+body.glass-theme input:focus,
+body.glass-theme select:focus,
+body.glass-theme textarea:focus {
+  border-color: rgba(71, 181, 178, 0.85);
+  box-shadow: 0 0 0 2px rgba(71, 181, 178, 0.22);
+}
+
+body.glass-theme select option,
+body.glass-theme select optgroup {
+  background-color: #0e243f;
+  color: #eff8fb;
+}
+
+body.glass-theme input[type="file"] {
+  color: rgba(226, 236, 242, 0.88);
+}
+
+body.glass-theme input[type="file"]::file-selector-button {
+  background-color: rgba(71, 181, 178, 0.24);
+  color: #ccf4f2;
+  border: 1px solid rgba(126, 224, 220, 0.38);
+  border-radius: 10px;
+  padding: 6px 14px;
+  font-weight: 600;
+  cursor: pointer;
+  margin-right: 10px;
+}
+
+/* ---------- Modals & Semantic Badges ---------- */
+body.glass-theme .fixed.inset-0 > .bg-white {
+  background: var(--glass-bg-elevated);
+  backdrop-filter: blur(24px) saturate(135%);
+  -webkit-backdrop-filter: blur(24px) saturate(135%);
+  border: 1px solid rgba(126, 224, 220, 0.25);
+  box-shadow: 0 28px 70px rgba(3, 10, 20, 0.54);
+}
+
+body.glass-theme .bg-blue-50, body.glass-theme .bg-indigo-50 { background-color: rgba(59, 130, 246, 0.2); border-color: rgba(147, 197, 253, 0.3); }
+body.glass-theme .bg-blue-100, body.glass-theme .bg-indigo-100 { background-color: rgba(59, 130, 246, 0.28); border-color: rgba(147, 197, 253, 0.38); }
+body.glass-theme .bg-emerald-50, body.glass-theme .bg-green-50 { background-color: rgba(16, 185, 129, 0.2); border-color: rgba(110, 231, 183, 0.32); }
+body.glass-theme .bg-emerald-100 { background-color: rgba(16, 185, 129, 0.28); }
+body.glass-theme .bg-amber-50, body.glass-theme .bg-yellow-50 { background-color: rgba(245, 158, 11, 0.2); border-color: rgba(252, 211, 77, 0.34); }
+body.glass-theme .bg-amber-100, body.glass-theme .bg-amber-200 { background-color: rgba(245, 158, 11, 0.28); }
+body.glass-theme .bg-rose-50, body.glass-theme .bg-red-50 { background-color: rgba(244, 63, 94, 0.2); border-color: rgba(253, 164, 175, 0.32); }
+body.glass-theme .bg-rose-100, body.glass-theme .bg-red-100 { background-color: rgba(244, 63, 94, 0.28); }
+body.glass-theme .bg-purple-50, body.glass-theme .bg-purple-100 { background-color: rgba(168, 85, 247, 0.24); border-color: rgba(216, 180, 254, 0.34); }
+
+body.glass-theme .text-blue-600, body.glass-theme .text-blue-700, body.glass-theme .text-blue-800 { color: #93c5fd; }
+body.glass-theme .text-emerald-600, body.glass-theme .text-emerald-700, body.glass-theme .text-emerald-800, body.glass-theme .text-emerald-900, body.glass-theme .text-emerald-950 { color: #6ee7b7; }
+body.glass-theme .text-amber-600, body.glass-theme .text-amber-700, body.glass-theme .text-amber-800, body.glass-theme .text-amber-900, body.glass-theme .text-amber-950 { color: #fcd34d; }
+body.glass-theme .text-rose-600, body.glass-theme .text-rose-700, body.glass-theme .text-rose-800, body.glass-theme .text-rose-900, body.glass-theme .text-rose-950 { color: #fda4af; }
+body.glass-theme .text-purple-600, body.glass-theme .text-purple-700, body.glass-theme .text-purple-800 { color: #d8b4fe; }
+
+/* Keep video & PDF players crystal clear and untinted */
+body.glass-theme video,
+body.glass-theme iframe {
+  filter: none !important;
+  backdrop-filter: none !important;
+  background-color: #000000;
+}
+
+body.glass-theme iframe[src*="pdf"],
+body.glass-theme iframe[src*="drive.google.com"] {
+  background-color: #ffffff;
+}
+
+/* Keep white-background course illustration crisp */
+body.glass-theme img[src*="training"] {
+  background: rgba(255, 255, 255, 0.94);
+  padding: 12px;
+  border-radius: 16px;
+}
+
+/* Glass scrollbar */
+.custom-scroll::-webkit-scrollbar, ::-webkit-scrollbar { width: 6px; height: 6px; }
+.custom-scroll::-webkit-scrollbar-thumb, ::-webkit-scrollbar-thumb { background: rgba(126, 224, 220, 0.26); border-radius: 9999px; }
+.custom-scroll::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:hover { background: rgba(126, 224, 220, 0.42); }
