@@ -1,7 +1,8 @@
 /* ============================================================
-   GSS LMS — Transparent Frosted Glassmorphism Theme (v3)
+   GSS LMS — Transparent Frosted Glassmorphism Theme (v4)
    Wallpaper + GSS Navy / Slate / Teal Glass
    Zero layout/label/text changes on any inner page
+   Fixes h1 scrollbar on index.html
    ============================================================ */
 
 :root {
@@ -261,7 +262,7 @@ body.glass-theme main.gss-landing-main .gss-hero-dots span {
   display: block;
 }
 
-/* Override style.css's white background behind h1 on index.html */
+/* Override style.css's white background AND overflow-x: hidden scrollbar on h1 */
 body.glass-theme main.gss-landing-main h1.slide-text {
   background: transparent !important;
   color: #ffffff !important;
@@ -272,7 +273,13 @@ body.glass-theme main.gss-landing-main h1.slide-text {
   text-align: center;
   text-shadow: 0 2px 18px rgba(0, 0, 0, 0.3);
   margin: 0;
+  overflow: visible !important;
+  scrollbar-width: none;
   animation: gssMoveFromLeft 1.2s ease-out forwards;
+}
+
+body.glass-theme main.gss-landing-main h1.slide-text::-webkit-scrollbar {
+  display: none;
 }
 
 body.glass-theme main.gss-landing-main h2.sub-text {
