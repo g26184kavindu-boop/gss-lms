@@ -1,5 +1,5 @@
 /* ==========================================================================
-   lms-core.js : GSS LMS Core (Updated Roles: General Admin, Department Head, Trainer, QAT)
+   lms-core.js : GSS LMS Core (v3 — Safe Glass Theme + Original Logic)
    ========================================================================== */
 (function () {
     const SUPABASE_URL = 'https://vdglyvehezapesbrovqp.supabase.co';
@@ -11,41 +11,41 @@
 
     /* ---------- i18n Dictionary with New Roles ---------- */
     const DICT = {
-        en: { 
-            dashboard: 'Dashboard', 
-            superDash: 'Head Portal', 
-            adminDash: 'Trainer Dashboard', 
+        en: {
+            dashboard: 'Dashboard',
+            superDash: 'Head Portal',
+            adminDash: 'Trainer Dashboard',
             qatDash: 'QAT Dashboard',
-            adminRegister: 'Trainer Register', 
-            adminDetails: 'Trainer Details', 
-            qatDetails: 'QAT Details', 
+            adminRegister: 'Trainer Register',
+            adminDetails: 'Trainer Details',
+            qatDetails: 'QAT Details',
             qatRegister: 'QAT Register',
-            addCourse: 'Add Course', 
-            courses: 'Courses', 
-            dataMgmt: 'Data Management', 
-            profile: 'Profile', 
+            addCourse: 'Add Course',
+            courses: 'Courses',
+            dataMgmt: 'Data Management',
+            profile: 'Profile',
             settings: 'Settings',
-            logout: 'Logout', 
-            welcome: 'Welcome back', 
-            language: 'සිංහල' 
+            logout: 'Logout',
+            welcome: 'Welcome back',
+            language: 'සිංහල'
         },
-        si: { 
-            dashboard: 'උපකරණ පුවරුව', 
-            superDash: 'ප්‍රධානී පුවරුව', 
-            adminDash: 'පුහුණුකරු පුවරුව', 
+        si: {
+            dashboard: 'උපකරණ පුවරුව',
+            superDash: 'ප්‍රධානී පුවරුව',
+            adminDash: 'පුහුණුකරු පුවරුව',
             qatDash: 'QAT පුවරුව',
-            adminRegister: 'පුහුණුකරු ලියාපදිංචිය', 
-            adminDetails: 'පුහුණුකරු විස්තර', 
-            qatDetails: 'QAT විස්තර', 
+            adminRegister: 'පුහුණුකරු ලියාපදිංචිය',
+            adminDetails: 'පුහුණුකරු විස්තර',
+            qatDetails: 'QAT විස්තර',
             qatRegister: 'QAT ලියාපදිංචිය',
-            addCourse: 'පාඨමාලාව එක් කරන්න', 
-            courses: 'පාඨමාලා', 
-            dataMgmt: 'දත්ත කළමනාකරණය', 
-            profile: 'පැතිකඩ', 
+            addCourse: 'පාඨමාලාව එක් කරන්න',
+            courses: 'පාඨමාලා',
+            dataMgmt: 'දත්ත කළමනාකරණය',
+            profile: 'පැතිකඩ',
             settings: 'සැකසුම්',
-            logout: 'ඉවත් වන්න', 
-            welcome: 'නැවත සාදරයෙන් පිළිගනිමු', 
-            language: 'English' 
+            logout: 'ඉවත් වන්න',
+            welcome: 'නැවත සාදරයෙන් පිළිගනිමු',
+            language: 'English'
         }
     };
     const getLang = () => (localStorage.getItem('lms_lang') === 'si' ? 'si' : 'en');
@@ -62,7 +62,7 @@
         if (qt) return build('qat', qt);
         return null;
     }
-    
+
     function build(role, user) {
         const gid = user.super_admin_g_id || user.admin_g_id || user.qat_g_id || user.gid || user.qatId || user.adminId || user.user_name || null;
         return {
@@ -252,13 +252,13 @@
         const svg = d => `<svg class="w-6 h-6 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="${d}"/></svg>`;
         const label = txt => `<span class="font-medium text-sm opacity-0 group-hover:opacity-100 transition-opacity duration-300 whitespace-nowrap">${txt}</span>`;
         const row = (attrs, icon, txt, cls) => `<a ${attrs} class="flex items-center space-x-4 p-2.5 rounded-lg transition cursor-pointer ${cls}">${svg(icon)}${label(txt)}</a>`;
-        const normal = 'text-stone-600 hover:bg-blue-50 hover:text-blue-600', active = 'bg-blue-50 text-blue-600';
+        const normal = 'gss-nav-link', active = 'gss-nav-active';
 
         let html = menuFor(s.role).map(([href, key, icon]) =>
             row(`href="${href}"`, icon, t(key), href.toLowerCase() === here ? active : normal)).join('');
         html += (opts.extra || []).map((x, i) => row(`data-extra="${i}"`, x.icon, x.label, normal)).join('');
         html += row('data-act="lang"', I.globe, t('language'), normal);
-        html += row('data-act="logout"', I.out, t('logout'), 'text-rose-600 hover:bg-rose-50');
+        html += row('data-act="logout"', I.out, t('logout'), 'gss-nav-logout');
         nav.innerHTML = html;
 
         nav.addEventListener('click', e => {
@@ -277,64 +277,77 @@
         getSession, hasRole, atLeast, guard, logout, startPresence, stopPresence, kick, renderSidebar, t, getLang, esc, round2, HOME, LEVEL,
         get db() { return this._db || (this._db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)); }
     };
-})();
 
-/* === GSS Frosted Glass Theme Auto-Loader === */
-(function initGssGlassTheme() {
-    function injectFontsAndCss() {
-        if (!document.getElementById('gss-glass-fonts')) {
+    /* ---------- Wallpaper + Transparent Frosted Glass Loader (v3) ---------- */
+    function ensureStylesheet() {
+        if (!document.getElementById('gss-fonts')) {
             const f = document.createElement('link');
-            f.id = 'gss-glass-fonts';
+            f.id = 'gss-fonts';
             f.rel = 'stylesheet';
-            f.href = 'https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap';
+            f.href = 'https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap';
             document.head.appendChild(f);
         }
-        if (!document.getElementById('gss-glass-theme-css')) {
-            const link = document.createElement('link');
-            link.id = 'gss-glass-theme-css';
-            link.rel = 'stylesheet';
-            link.href = 'glass-theme.css?v=2';
-            document.head.appendChild(link);
+        let css = document.getElementById('gss-glass-theme-css');
+        if (!css) {
+            css = document.createElement('link');
+            css.id = 'gss-glass-theme-css';
+            css.rel = 'stylesheet';
+            css.href = 'glass-theme.css?v=3';
         }
+        // Always keep glass-theme.css at the very end of <head> (after Tailwind CDN)
+        document.head.appendChild(css);
     }
 
-    function applyBackdrop() {
+    function applyGlassTheme() {
         if (!document.body) return;
+        ensureStylesheet();
         document.body.classList.add('glass-theme');
 
         if (!document.querySelector('.glass-backdrop-layer')) {
-            const bg = document.createElement('div');
-            bg.className = 'glass-backdrop-layer';
-            bg.setAttribute('aria-hidden', 'true');
-            bg.innerHTML = '<img src="wallpaper.jpg" alt="">';
-            document.body.insertBefore(bg, document.body.firstChild);
+            const backdrop = document.createElement('div');
+            backdrop.className = 'glass-backdrop-layer';
+            backdrop.setAttribute('aria-hidden', 'true');
+            backdrop.innerHTML = '<img src="wallpaper.jpg" alt="">';
+            document.body.insertBefore(backdrop, document.body.firstChild);
         }
+
         if (!document.querySelector('.glass-scrim-layer')) {
             const scrim = document.createElement('div');
             scrim.className = 'glass-scrim-layer';
             scrim.setAttribute('aria-hidden', 'true');
-            const bg = document.querySelector('.glass-backdrop-layer');
-            document.body.insertBefore(scrim, bg ? bg.nextSibling : document.body.firstChild);
+            const backdrop = document.querySelector('.glass-backdrop-layer');
+            if (backdrop && backdrop.nextSibling) {
+                document.body.insertBefore(scrim, backdrop.nextSibling);
+            } else {
+                document.body.appendChild(scrim);
+            }
         }
 
-        // Add 6 GSS gradient dots above the landing hero heading
+        // Scope landing page hero styling STRICTLY to index.html
         const hero = document.querySelector('.hero-content');
-        if (hero && !hero.querySelector('.gss-hero-dots')) {
-            const dots = document.createElement('div');
-            dots.className = 'gss-hero-dots';
-            dots.setAttribute('aria-hidden', 'true');
-            dots.innerHTML = [
-                '#47b5b2', '#3f8b95', '#2e6a85', '#224e70', '#153a63', '#0e243f'
-            ].map(c => `<span style="background:${c}"></span>`).join('');
-            hero.insertBefore(dots, hero.firstChild);
+        if (hero) {
+            document.body.classList.add('gss-landing');
+            const landingMain = hero.closest('main');
+            if (landingMain) landingMain.classList.add('gss-landing-main');
+
+            if (!hero.querySelector('.gss-hero-dots')) {
+                const dots = document.createElement('div');
+                dots.className = 'gss-hero-dots';
+                dots.setAttribute('aria-hidden', 'true');
+                ['#47b5b2', '#358e9b', '#2e6a85', '#224e70', '#153a63', '#0d2645'].forEach(c => {
+                    const s = document.createElement('span');
+                    s.style.backgroundColor = c;
+                    dots.appendChild(s);
+                });
+                hero.insertBefore(dots, hero.firstChild);
+            }
         }
     }
 
-    injectFontsAndCss();
+    ensureStylesheet();
     if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', applyBackdrop);
+        document.addEventListener('DOMContentLoaded', applyGlassTheme);
     } else {
-        applyBackdrop();
+        applyGlassTheme();
     }
-    window.addEventListener('load', injectFontsAndCss);
 })();
