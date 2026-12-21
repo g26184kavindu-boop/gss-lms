@@ -11,41 +11,41 @@
 
     /* ---------- i18n Dictionary with New Roles ---------- */
     const DICT = {
-        en: {
-            dashboard: 'Dashboard',
-            superDash: 'Head Portal',
-            adminDash: 'Trainer Dashboard',
+        en: { 
+            dashboard: 'Dashboard', 
+            superDash: 'Head Portal', 
+            adminDash: 'Trainer Dashboard', 
             qatDash: 'QAT Dashboard',
-            adminRegister: 'Trainer Register',
-            adminDetails: 'Trainer Details',
-            qatDetails: 'QAT Details',
+            adminRegister: 'Trainer Register', 
+            adminDetails: 'Trainer Details', 
+            qatDetails: 'QAT Details', 
             qatRegister: 'QAT Register',
-            addCourse: 'Add Course',
-            courses: 'Courses',
-            dataMgmt: 'Data Management',
-            profile: 'Profile',
+            addCourse: 'Add Course', 
+            courses: 'Courses', 
+            dataMgmt: 'Data Management', 
+            profile: 'Profile', 
             settings: 'Settings',
-            logout: 'Logout',
-            welcome: 'Welcome back',
-            language: 'සිංහල'
+            logout: 'Logout', 
+            welcome: 'Welcome back', 
+            language: 'සිංහල' 
         },
-        si: {
-            dashboard: 'උපකරණ පුවරුව',
-            superDash: 'ප්‍රධානී පුවරුව',
-            adminDash: 'පුහුණුකරු පුවරුව',
+        si: { 
+            dashboard: 'උපකරණ පුවරුව', 
+            superDash: 'ප්‍රධානී පුවරුව', 
+            adminDash: 'පුහුණුකරු පුවරුව', 
             qatDash: 'QAT පුවරුව',
-            adminRegister: 'පුහුණුකරු ලියාපදිංචිය',
-            adminDetails: 'පුහුණුකරු විස්තර',
-            qatDetails: 'QAT විස්තර',
+            adminRegister: 'පුහුණුකරු ලියාපදිංචිය', 
+            adminDetails: 'පුහුණුකරු විස්තර', 
+            qatDetails: 'QAT විස්තර', 
             qatRegister: 'QAT ලියාපදිංචිය',
-            addCourse: 'පාඨමාලාව එක් කරන්න',
-            courses: 'පාඨමාලා',
-            dataMgmt: 'දත්ත කළමනාකරණය',
-            profile: 'පැතිකඩ',
+            addCourse: 'පාඨමාලාව එක් කරන්න', 
+            courses: 'පාඨමාලා', 
+            dataMgmt: 'දත්ත කළමනාකරණය', 
+            profile: 'පැතිකඩ', 
             settings: 'සැකසුම්',
-            logout: 'ඉවත් වන්න',
-            welcome: 'නැවත සාදරයෙන් පිළිගනිමු',
-            language: 'English'
+            logout: 'ඉවත් වන්න', 
+            welcome: 'නැවත සාදරයෙන් පිළිගනිමු', 
+            language: 'English' 
         }
     };
     const getLang = () => (localStorage.getItem('lms_lang') === 'si' ? 'si' : 'en');
@@ -62,7 +62,7 @@
         if (qt) return build('qat', qt);
         return null;
     }
-
+    
     function build(role, user) {
         const gid = user.super_admin_g_id || user.admin_g_id || user.qat_g_id || user.gid || user.qatId || user.adminId || user.user_name || null;
         return {
@@ -74,93 +74,6 @@
 
     const hasRole = (session, roles) => !!session && roles.includes(session.role);
     const atLeast = (session, minRole) => !!session && LEVEL[session.role] >= LEVEL[minRole];
-
-    const likeEsc = v => String(v || '').replace(/[\\%_]/g, '\\$&');
-
-    function clearLocalResidueForGid(rawGid) {
-        const gid = String(rawGid || '').trim();
-        if (!gid) return;
-        const gidLower = gid.toLowerCase();
-        try {
-            const keysToRemove = [];
-            for (let i = 0; i < localStorage.length; i++) {
-                const key = localStorage.key(i);
-                if (!key) continue;
-                const keyLower = key.toLowerCase();
-                if (
-                    keyLower === `gss_enrolled_courses_${gidLower}` ||
-                    keyLower.startsWith(`gss_course_started_${gidLower}_`) ||
-                    keyLower.startsWith(`gss_quiz_answers_${gidLower}_`)
-                ) {
-                    keysToRemove.push(key);
-                } else if (key === 'pendingQatApproval') {
-                    try {
-                        const parsed = JSON.parse(localStorage.getItem(key) || '{}');
-                        if (String(parsed.gid || '').trim().toLowerCase() === gidLower) {
-                            keysToRemove.push(key);
-                        }
-                    } catch (e) {}
-                }
-            }
-            keysToRemove.forEach(k => localStorage.removeItem(k));
-        } catch (e) {}
-    }
-
-    async function cleanupAccountResidue(role, rawGid) {
-        const gid = String(rawGid || '').trim();
-        if (!gid) return;
-        clearLocalResidueForGid(gid);
-        if (!window.supabase) return;
-
-        const db = window.LMS.db;
-        const exactPattern = likeEsc(gid);
-        const archivedTag = `DELETED_${gid}_${Date.now()}`;
-        const tasks = [
-            db.from('user_presence').delete().ilike('gid', exactPattern)
-        ];
-
-        if (role === 'qat') {
-            tasks.push(
-                db.from('qat_completed_courses').delete().ilike('gid', exactPattern),
-                db.from('qat_quiz_attempts').delete().ilike('gid', exactPattern),
-                db.from('retake_audit_logs').delete().ilike('qat_gid', exactPattern)
-            );
-        } else if (role === 'admin') {
-            tasks.push(
-                db.from('courses').update({ created_by: archivedTag }).ilike('created_by', exactPattern),
-                db.from('qats').update({ registered_via_admin: archivedTag }).ilike('registered_via_admin', exactPattern),
-                db.from('retake_audit_logs').update({ super_admin_gid: archivedTag }).ilike('super_admin_gid', exactPattern)
-            );
-        } else if (role === 'super_admin') {
-            tasks.push(
-                db.from('retake_audit_logs').update({ super_admin_gid: archivedTag }).ilike('super_admin_gid', exactPattern)
-            );
-        }
-
-        await Promise.allSettled(tasks);
-    }
-
-    // Call ONLY AFTER confirming rawGid does not exist in qats, admins, or super_admin
-    async function purgeOrphanedDataForFreshAccount(rawGid) {
-        const gid = String(rawGid || '').trim();
-        if (!gid) return;
-        clearLocalResidueForGid(gid);
-        if (!window.supabase) return;
-
-        const db = window.LMS.db;
-        const exactPattern = likeEsc(gid);
-        const archivedTag = `DELETED_${gid}_${Date.now()}`;
-
-        await Promise.allSettled([
-            db.from('user_presence').delete().ilike('gid', exactPattern),
-            db.from('qat_completed_courses').delete().ilike('gid', exactPattern),
-            db.from('qat_quiz_attempts').delete().ilike('gid', exactPattern),
-            db.from('retake_audit_logs').delete().ilike('qat_gid', exactPattern),
-            db.from('retake_audit_logs').update({ super_admin_gid: archivedTag }).ilike('super_admin_gid', exactPattern),
-            db.from('courses').update({ created_by: archivedTag }).ilike('created_by', exactPattern),
-            db.from('qats').update({ registered_via_admin: archivedTag }).ilike('registered_via_admin', exactPattern)
-        ]);
-    }
 
     let presenceCh = null, controlCh = null, presenceMeta = null, presenceStarted = false, heartbeatTimer = null;
 
@@ -361,9 +274,55 @@
 
     window.LMS = {
         config: { driveApiKey: '' },
-        getSession, hasRole, atLeast, guard, logout, startPresence, stopPresence, kick,
-        clearLocalResidueForGid, cleanupAccountResidue, purgeOrphanedDataForFreshAccount,
-        renderSidebar, t, getLang, esc, round2, HOME, LEVEL,
+        getSession, hasRole, atLeast, guard, logout, startPresence, stopPresence, kick, renderSidebar, t, getLang, esc, round2, HOME, LEVEL,
         get db() { return this._db || (this._db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)); }
     };
+})();
+
+/* === GSS Frosted Glass Theme Auto-Loader === */
+(function initGssGlassTheme() {
+    function injectFontsAndCss() {
+        if (!document.getElementById('gss-glass-fonts')) {
+            const f = document.createElement('link');
+            f.id = 'gss-glass-fonts';
+            f.rel = 'stylesheet';
+            f.href = 'https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap';
+            document.head.appendChild(f);
+        }
+        if (!document.getElementById('gss-glass-theme-css')) {
+            const link = document.createElement('link');
+            link.id = 'gss-glass-theme-css';
+            link.rel = 'stylesheet';
+            link.href = 'glass-theme.css?v=1';
+            document.head.appendChild(link);
+        }
+    }
+
+    function applyBackdrop() {
+        if (!document.body) return;
+        document.body.classList.add('glass-theme');
+
+        if (!document.querySelector('.glass-backdrop-layer')) {
+            const bg = document.createElement('div');
+            bg.className = 'glass-backdrop-layer';
+            bg.setAttribute('aria-hidden', 'true');
+            bg.innerHTML = '<img src="wallpaper.jpg" alt="">';
+            document.body.insertBefore(bg, document.body.firstChild);
+        }
+        if (!document.querySelector('.glass-scrim-layer')) {
+            const scrim = document.createElement('div');
+            scrim.className = 'glass-scrim-layer';
+            scrim.setAttribute('aria-hidden', 'true');
+            const bg = document.querySelector('.glass-backdrop-layer');
+            document.body.insertBefore(scrim, bg ? bg.nextSibling : document.body.firstChild);
+        }
+    }
+
+    injectFontsAndCss();
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', applyBackdrop);
+    } else {
+        applyBackdrop();
+    }
+    window.addEventListener('load', injectFontsAndCss);
 })();
