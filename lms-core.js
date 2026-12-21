@@ -293,7 +293,7 @@
             const link = document.createElement('link');
             link.id = 'gss-glass-theme-css';
             link.rel = 'stylesheet';
-            link.href = 'glass-theme.css?v=1';
+            link.href = 'glass-theme.css?v=2';
             document.head.appendChild(link);
         }
     }
@@ -315,6 +315,18 @@
             scrim.setAttribute('aria-hidden', 'true');
             const bg = document.querySelector('.glass-backdrop-layer');
             document.body.insertBefore(scrim, bg ? bg.nextSibling : document.body.firstChild);
+        }
+
+        // Add 6 GSS gradient dots above the landing hero heading
+        const hero = document.querySelector('.hero-content');
+        if (hero && !hero.querySelector('.gss-hero-dots')) {
+            const dots = document.createElement('div');
+            dots.className = 'gss-hero-dots';
+            dots.setAttribute('aria-hidden', 'true');
+            dots.innerHTML = [
+                '#47b5b2', '#3f8b95', '#2e6a85', '#224e70', '#153a63', '#0e243f'
+            ].map(c => `<span style="background:${c}"></span>`).join('');
+            hero.insertBefore(dots, hero.firstChild);
         }
     }
 
