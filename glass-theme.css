@@ -1,8 +1,8 @@
 /* ============================================================
-   GSS LMS — Transparent Frosted Glassmorphism Theme (v4)
+   GSS LMS — Transparent Frosted Glassmorphism Theme (v6)
    Wallpaper + GSS Navy / Slate / Teal Glass
+   Split Left/Right Hero Animation + Continuous Color Cycle
    Zero layout/label/text changes on any inner page
-   Fixes h1 scrollbar on index.html
    ============================================================ */
 
 :root {
@@ -39,7 +39,6 @@ body.glass-theme {
   overflow-x: hidden;
 }
 
-/* Full-bleed library wallpaper (no negative z-index bugs) */
 .glass-backdrop-layer {
   position: fixed;
   inset: 0;
@@ -73,15 +72,11 @@ body.glass-theme {
   pointer-events: none;
 }
 
-/* Keep normal page wrappers cleanly above backdrop/scrim without altering display */
 body.glass-theme > :not(.glass-backdrop-layer):not(.glass-scrim-layer):not(aside):not(.fixed):not(script):not(style) {
   position: relative;
   z-index: 2;
 }
 
-/* ============================================================
-   Floating Glass Sidebar (preserves exact icons & hover expand)
-   ============================================================ */
 body.glass-theme aside.fixed {
   left: 12px;
   top: 12px;
@@ -126,10 +121,6 @@ body.glass-theme .gss-nav-logout:hover {
   color: #fecdd3;
 }
 
-/* ============================================================
-   Landing Page ONLY (strictly scoped via .gss-landing / .gss-landing-main)
-   Never touches <main> on any inner page!
-   ============================================================ */
 body.glass-theme.gss-landing .site-header {
   display: flex;
   justify-content: space-between;
@@ -262,24 +253,46 @@ body.glass-theme main.gss-landing-main .gss-hero-dots span {
   display: block;
 }
 
-/* Override style.css's white background AND overflow-x: hidden scrollbar on h1 */
 body.glass-theme main.gss-landing-main h1.slide-text {
   background: transparent !important;
   color: #ffffff !important;
   font-size: clamp(1.6rem, 3.2vw, 2.55rem);
   font-weight: 800;
   letter-spacing: -0.025em;
-  line-height: 1.2;
+  line-height: 1.25;
   text-align: center;
-  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.3);
   margin: 0;
   overflow: visible !important;
   scrollbar-width: none;
-  animation: gssMoveFromLeft 1.2s ease-out forwards;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15em;
+  animation: none !important;
 }
 
 body.glass-theme main.gss-landing-main h1.slide-text::-webkit-scrollbar {
   display: none;
+}
+
+body.glass-theme main.gss-landing-main .hero-word-left,
+body.glass-theme main.gss-landing-main .hero-word-right {
+  display: inline-block;
+  color: #ffffff;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.3);
+  will-change: transform, color;
+}
+
+body.glass-theme main.gss-landing-main .hero-word-left {
+  animation:
+    gssMoveFromLeft 1.2s ease-out forwards,
+    gssTitleColorCycle 6s ease-in-out 1.2s infinite;
+}
+
+body.glass-theme main.gss-landing-main .hero-word-right {
+  animation:
+    gssMoveFromRight 1.2s ease-out forwards,
+    gssLmsColorCycle 6s ease-in-out 1.2s infinite;
 }
 
 body.glass-theme main.gss-landing-main h2.sub-text {
@@ -295,30 +308,36 @@ body.glass-theme main.gss-landing-main h2.sub-text {
 }
 
 @keyframes gssMoveFromLeft {
-  0% {
-    transform: translateX(-1500px);
-    opacity: 0;
-  }
-  100% {
-    transform: translateX(0);
-    opacity: 1;
-  }
+  0% { transform: translateX(-1500px); opacity: 0; }
+  100% { transform: translateX(0); opacity: 1; }
+}
+
+@keyframes gssMoveFromRight {
+  0% { transform: translateX(1500px); opacity: 0; }
+  100% { transform: translateX(0); opacity: 1; }
+}
+
+@keyframes gssTitleColorCycle {
+  0% { color: #ffffff; text-shadow: 0 2px 18px rgba(0, 0, 0, 0.3); }
+  25% { color: #7ee0dc; text-shadow: 0 0 22px rgba(71, 181, 178, 0.55); }
+  50% { color: #93c5fd; text-shadow: 0 0 22px rgba(96, 165, 250, 0.5); }
+  75% { color: #f6d88b; text-shadow: 0 0 22px rgba(245, 198, 92, 0.45); }
+  100% { color: #ffffff; text-shadow: 0 2px 18px rgba(0, 0, 0, 0.3); }
+}
+
+@keyframes gssLmsColorCycle {
+  0% { color: #ffffff; text-shadow: 0 2px 18px rgba(0, 0, 0, 0.3); }
+  25% { color: #f6d88b; text-shadow: 0 0 24px rgba(245, 198, 92, 0.5); }
+  50% { color: #6ee7e0; text-shadow: 0 0 24px rgba(71, 181, 178, 0.6); }
+  75% { color: #93c5fd; text-shadow: 0 0 24px rgba(96, 165, 250, 0.55); }
+  100% { color: #ffffff; text-shadow: 0 2px 18px rgba(0, 0, 0, 0.3); }
 }
 
 @keyframes gssFadeIn {
-  0% {
-    opacity: 0;
-    transform: translateY(20px);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  0% { opacity: 0; transform: translateY(20px); }
+  100% { opacity: 1; transform: translateY(0); }
 }
 
-/* ============================================================
-   Global Frosted Glass Surfaces (Colors/Borders ONLY — no layout edits)
-   ============================================================ */
 body.glass-theme .bg-gray-50,
 body.glass-theme .bg-stone-50,
 body.glass-theme .bg-slate-50,
@@ -390,7 +409,6 @@ body.glass-theme thead.bg-slate-50 {
   -webkit-backdrop-filter: blur(14px);
 }
 
-/* Modal cards darker frosted glass for legibility */
 body.glass-theme .fixed.inset-0 > .bg-white,
 body.glass-theme .fixed.inset-0 .bg-white.rounded-xl,
 body.glass-theme .fixed.inset-0 .bg-white.rounded-2xl {
@@ -398,9 +416,6 @@ body.glass-theme .fixed.inset-0 .bg-white.rounded-2xl {
   border-color: rgba(126, 224, 220, 0.24);
 }
 
-/* ============================================================
-   Crisp Light Typography on Smoked Glass (includes text-*-950!)
-   ============================================================ */
 body.glass-theme .text-stone-950,
 body.glass-theme .text-gray-950,
 body.glass-theme .text-slate-950,
@@ -446,7 +461,6 @@ body.glass-theme .text-gray-300 {
   color: rgba(190, 226, 236, 0.42);
 }
 
-/* Crisp Hairline Borders & Dividers */
 body.glass-theme .border-gray-100,
 body.glass-theme .border-gray-200,
 body.glass-theme .border-gray-300,
@@ -464,7 +478,6 @@ body.glass-theme .divide-stone-200 > :not(:first-child) {
   border-color: rgba(132, 214, 219, 0.16);
 }
 
-/* Form Controls */
 body.glass-theme input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
 body.glass-theme select,
 body.glass-theme textarea {
@@ -515,7 +528,6 @@ body.glass-theme select optgroup {
   color: #eff8fb;
 }
 
-/* Semantic Soft Badges & Callouts */
 body.glass-theme .bg-blue-50,
 body.glass-theme .bg-blue-50\/70,
 body.glass-theme .bg-indigo-50,
@@ -570,7 +582,6 @@ body.glass-theme .bg-purple-100 {
   border-color: rgba(216, 180, 254, 0.38);
 }
 
-/* Luminous Semantic Text */
 body.glass-theme .text-blue-600,
 body.glass-theme .text-blue-700,
 body.glass-theme .text-blue-800,
@@ -616,7 +627,6 @@ body.glass-theme .text-purple-800 {
   color: #d8b4fe;
 }
 
-/* Keep solid semantic buttons crisp white text */
 body.glass-theme .bg-blue-600,
 body.glass-theme .bg-blue-700,
 body.glass-theme .bg-emerald-600,
@@ -636,7 +646,6 @@ body.glass-theme .bg-slate-900 {
   color: #ffffff;
 }
 
-/* Keep Videos & PDFs sharp & untinted */
 body.glass-theme video,
 body.glass-theme iframe {
   filter: none !important;
@@ -648,7 +657,6 @@ body.glass-theme iframe[src*="drive.google.com"] {
   background-color: #ffffff;
 }
 
-/* Subtle Scrollbar */
 .custom-scroll::-webkit-scrollbar,
 ::-webkit-scrollbar {
   width: 6px;
