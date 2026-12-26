@@ -1,5 +1,5 @@
 /* ==========================================================================
-   lms-core.js : GSS LMS Core (v3 — Safe Glass Theme + Original Logic)
+   lms-core.js : GSS LMS Core (v5 — Verified Safe Glass + Split Hero)
    ========================================================================== */
 (function () {
     const SUPABASE_URL = 'https://vdglyvehezapesbrovqp.supabase.co';
@@ -9,7 +9,6 @@
     const HOME = { super_admin: 'super-admin-dashboard.html', admin: 'admin-dashboard.html', qat: 'qat-dashboard.html' };
     const SESSION_KEYS = { super_admin: 'currentSuperAdmin', admin: 'currentAdmin', qat: 'currentQat' };
 
-    /* ---------- i18n Dictionary with New Roles ---------- */
     const DICT = {
         en: {
             dashboard: 'Dashboard',
@@ -196,7 +195,6 @@
         if (a && getSession()) { e.preventDefault(); logout(); }
     }, true);
 
-    /* Strict Role Guard */
     function guard(allowed) {
         document.documentElement.style.visibility = 'hidden';
         const s = getSession();
@@ -278,69 +276,94 @@
         get db() { return this._db || (this._db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)); }
     };
 
-    /* ---------- Wallpaper + Transparent Frosted Glass Loader (v3) ---------- */
     function ensureStylesheet() {
-        if (!document.getElementById('gss-fonts')) {
-            const f = document.createElement('link');
-            f.id = 'gss-fonts';
-            f.rel = 'stylesheet';
-            f.href = 'https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap';
-            document.head.appendChild(f);
+        try {
+            if (!document.head) return;
+            if (!document.getElementById('gss-fonts')) {
+                const f = document.createElement('link');
+                f.id = 'gss-fonts';
+                f.rel = 'stylesheet';
+                f.href = 'https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap';
+                document.head.appendChild(f);
+            }
+            let css = document.getElementById('gss-glass-theme-css');
+            if (!css) {
+                css = document.createElement('link');
+                css.id = 'gss-glass-theme-css';
+                css.rel = 'stylesheet';
+                css.href = 'glass-theme.css?v=6';
+            }
+            document.head.appendChild(css);
+        } catch (err) {
+            console.warn('glass stylesheet error:', err);
         }
-        let css = document.getElementById('gss-glass-theme-css');
-        if (!css) {
-            css = document.createElement('link');
-            css.id = 'gss-glass-theme-css';
-            css.rel = 'stylesheet';
-            css.href = 'glass-theme.css?v=3';
-        }
-        // Always keep glass-theme.css at the very end of <head> (after Tailwind CDN)
-        document.head.appendChild(css);
     }
 
     function applyGlassTheme() {
-        if (!document.body) return;
-        ensureStylesheet();
-        document.body.classList.add('glass-theme');
+        try {
+            if (!document.body) return;
+            ensureStylesheet();
+            document.body.classList.add('glass-theme');
 
-        if (!document.querySelector('.glass-backdrop-layer')) {
-            const backdrop = document.createElement('div');
-            backdrop.className = 'glass-backdrop-layer';
-            backdrop.setAttribute('aria-hidden', 'true');
-            backdrop.innerHTML = '<img src="wallpaper.jpg" alt="">';
-            document.body.insertBefore(backdrop, document.body.firstChild);
-        }
-
-        if (!document.querySelector('.glass-scrim-layer')) {
-            const scrim = document.createElement('div');
-            scrim.className = 'glass-scrim-layer';
-            scrim.setAttribute('aria-hidden', 'true');
-            const backdrop = document.querySelector('.glass-backdrop-layer');
-            if (backdrop && backdrop.nextSibling) {
-                document.body.insertBefore(scrim, backdrop.nextSibling);
-            } else {
-                document.body.appendChild(scrim);
+            if (!document.querySelector('.glass-backdrop-layer')) {
+                const backdrop = document.createElement('div');
+                backdrop.className = 'glass-backdrop-layer';
+                backdrop.setAttribute('aria-hidden', 'true');
+                backdrop.innerHTML = '<img src="wallpaper.jpg" alt="">';
+                document.body.insertBefore(backdrop, document.body.firstChild);
             }
-        }
 
-        // Scope landing page hero styling STRICTLY to index.html
-        const hero = document.querySelector('.hero-content');
-        if (hero) {
-            document.body.classList.add('gss-landing');
-            const landingMain = hero.closest('main');
-            if (landingMain) landingMain.classList.add('gss-landing-main');
-
-            if (!hero.querySelector('.gss-hero-dots')) {
-                const dots = document.createElement('div');
-                dots.className = 'gss-hero-dots';
-                dots.setAttribute('aria-hidden', 'true');
-                ['#47b5b2', '#358e9b', '#2e6a85', '#224e70', '#153a63', '#0d2645'].forEach(c => {
-                    const s = document.createElement('span');
-                    s.style.backgroundColor = c;
-                    dots.appendChild(s);
-                });
-                hero.insertBefore(dots, hero.firstChild);
+            if (!document.querySelector('.glass-scrim-layer')) {
+                const scrim = document.createElement('div');
+                scrim.className = 'glass-scrim-layer';
+                scrim.setAttribute('aria-hidden', 'true');
+                const backdrop = document.querySelector('.glass-backdrop-layer');
+                if (backdrop && backdrop.nextSibling) {
+                    document.body.insertBefore(scrim, backdrop.nextSibling);
+                } else {
+                    document.body.appendChild(scrim);
+                }
             }
+
+            const hero = document.querySelector('.hero-content');
+            if (hero) {
+                document.body.classList.add('gss-landing');
+                const landingMain = hero.closest('main');
+                if (landingMain) landingMain.classList.add('gss-landing-main');
+
+                if (!hero.querySelector('.gss-hero-dots')) {
+                    const dots = document.createElement('div');
+                    dots.className = 'gss-hero-dots';
+                    dots.setAttribute('aria-hidden', 'true');
+                    ['#47b5b2', '#358e9b', '#2e6a85', '#224e70', '#153a63', '#0d2645'].forEach(c => {
+                        const s = document.createElement('span');
+                        s.style.backgroundColor = c;
+                        dots.appendChild(s);
+                    });
+                    hero.insertBefore(dots, hero.firstChild);
+                }
+
+                const title = hero.querySelector('h1.slide-text');
+                if (title && !title.querySelector('.hero-word-left')) {
+                    const raw = (title.textContent || '').trim();
+                    const match = raw.match(/^(.*?)\s+(LMS)$/i);
+                    if (match) {
+                        const leftSpan = document.createElement('span');
+                        leftSpan.className = 'hero-word-left';
+                        leftSpan.textContent = match[1];
+
+                        const rightSpan = document.createElement('span');
+                        rightSpan.className = 'hero-word-right';
+                        rightSpan.textContent = match[2];
+
+                        title.textContent = '';
+                        title.appendChild(leftSpan);
+                        title.appendChild(rightSpan);
+                    }
+                }
+            }
+        } catch (err) {
+            console.warn('glass theme error:', err);
         }
     }
 
