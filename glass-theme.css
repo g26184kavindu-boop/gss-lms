@@ -1,8 +1,8 @@
 /* ============================================================
-   GSS LMS — Transparent Frosted Glassmorphism Theme (v4)
+   GSS LMS — Transparent Frosted Glassmorphism Theme (v5)
    Wallpaper + GSS Navy / Slate / Teal Glass
+   Split Left/Right Hero Animation + Continuous Color Cycle
    Zero layout/label/text changes on any inner page
-   Fixes h1 scrollbar on index.html
    ============================================================ */
 
 :root {
@@ -262,24 +262,47 @@ body.glass-theme main.gss-landing-main .gss-hero-dots span {
   display: block;
 }
 
-/* Override style.css's white background AND overflow-x: hidden scrollbar on h1 */
+/* Override style.css's white background, scrollbar, and parent animation on h1 */
 body.glass-theme main.gss-landing-main h1.slide-text {
   background: transparent !important;
   color: #ffffff !important;
   font-size: clamp(1.6rem, 3.2vw, 2.55rem);
   font-weight: 800;
   letter-spacing: -0.025em;
-  line-height: 1.2;
+  line-height: 1.25;
   text-align: center;
-  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.3);
   margin: 0;
   overflow: visible !important;
   scrollbar-width: none;
-  animation: gssMoveFromLeft 1.2s ease-out forwards;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15em;
+  animation: none !important;
 }
 
 body.glass-theme main.gss-landing-main h1.slide-text::-webkit-scrollbar {
   display: none;
+}
+
+body.glass-theme main.gss-landing-main .hero-word-left,
+body.glass-theme main.gss-landing-main .hero-word-right {
+  display: inline-block;
+  color: #ffffff;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.3);
+  will-change: transform, color;
+}
+
+body.glass-theme main.gss-landing-main .hero-word-left {
+  animation:
+    gssMoveFromLeft 1.2s ease-out forwards,
+    gssTitleColorCycle 6s ease-in-out 1.2s infinite;
+}
+
+body.glass-theme main.gss-landing-main .hero-word-right {
+  animation:
+    gssMoveFromRight 1.2s ease-out forwards,
+    gssLmsColorCycle 6s ease-in-out 1.2s infinite;
 }
 
 body.glass-theme main.gss-landing-main h2.sub-text {
@@ -302,6 +325,63 @@ body.glass-theme main.gss-landing-main h2.sub-text {
   100% {
     transform: translateX(0);
     opacity: 1;
+  }
+}
+
+@keyframes gssMoveFromRight {
+  0% {
+    transform: translateX(1500px);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+@keyframes gssTitleColorCycle {
+  0% {
+    color: #ffffff;
+    text-shadow: 0 2px 18px rgba(0, 0, 0, 0.3);
+  }
+  25% {
+    color: #7ee0dc;
+    text-shadow: 0 0 22px rgba(71, 181, 178, 0.55);
+  }
+  50% {
+    color: #93c5fd;
+    text-shadow: 0 0 22px rgba(96, 165, 250, 0.5);
+  }
+  75% {
+    color: #f6d88b;
+    text-shadow: 0 0 22px rgba(245, 198, 92, 0.45);
+  }
+  100% {
+    color: #ffffff;
+    text-shadow: 0 2px 18px rgba(0, 0, 0, 0.3);
+  }
+}
+
+@keyframes gssLmsColorCycle {
+  0% {
+    color: #ffffff;
+    text-shadow: 0 2px 18px rgba(0, 0, 0, 0.3);
+  }
+  25% {
+    color: #f6d88b;
+    text-shadow: 0 0 24px rgba(245, 198, 92, 0.5);
+  }
+  50% {
+    color: #6ee7e0;
+    text-shadow: 0 0 24px rgba(71, 181, 178, 0.6);
+  }
+  75% {
+    color: #93c5fd;
+    text-shadow: 0 0 24px rgba(96, 165, 250, 0.55);
+  }
+  100% {
+    color: #ffffff;
+    text-shadow: 0 2px 18px rgba(0, 0, 0, 0.3);
   }
 }
 
