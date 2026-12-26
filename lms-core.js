@@ -1,5 +1,5 @@
 /* ==========================================================================
-   lms-core.js : GSS LMS Core (v4 — Safe Glass Theme + Split Hero Animation)
+   lms-core.js : GSS LMS Core (v3 — Safe Glass Theme + Original Logic)
    ========================================================================== */
 (function () {
     const SUPABASE_URL = 'https://vdglyvehezapesbrovqp.supabase.co';
@@ -278,10 +278,76 @@
         get db() { return this._db || (this._db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)); }
     };
 
-    /* ---------- Wallpaper + Transparent Frosted Glass Loader (v4) ---------- */
+    /* ---------- Wallpaper + Transparent Frosted Glass Loader (v3) ---------- */
     function ensureStylesheet() {
         if (!document.getElementById('gss-fonts')) {
             const f = document.createElement('link');
             f.id = 'gss-fonts';
             f.rel = 'stylesheet';
-            f.href =
+            f.href = 'https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap';
+            document.head.appendChild(f);
+        }
+        let css = document.getElementById('gss-glass-theme-css');
+        if (!css) {
+            css = document.createElement('link');
+            css.id = 'gss-glass-theme-css';
+            css.rel = 'stylesheet';
+            css.href = 'glass-theme.css?v=3';
+        }
+        // Always keep glass-theme.css at the very end of <head> (after Tailwind CDN)
+        document.head.appendChild(css);
+    }
+
+    function applyGlassTheme() {
+        if (!document.body) return;
+        ensureStylesheet();
+        document.body.classList.add('glass-theme');
+
+        if (!document.querySelector('.glass-backdrop-layer')) {
+            const backdrop = document.createElement('div');
+            backdrop.className = 'glass-backdrop-layer';
+            backdrop.setAttribute('aria-hidden', 'true');
+            backdrop.innerHTML = '<img src="wallpaper.jpg" alt="">';
+            document.body.insertBefore(backdrop, document.body.firstChild);
+        }
+
+        if (!document.querySelector('.glass-scrim-layer')) {
+            const scrim = document.createElement('div');
+            scrim.className = 'glass-scrim-layer';
+            scrim.setAttribute('aria-hidden', 'true');
+            const backdrop = document.querySelector('.glass-backdrop-layer');
+            if (backdrop && backdrop.nextSibling) {
+                document.body.insertBefore(scrim, backdrop.nextSibling);
+            } else {
+                document.body.appendChild(scrim);
+            }
+        }
+
+        // Scope landing page hero styling STRICTLY to index.html
+        const hero = document.querySelector('.hero-content');
+        if (hero) {
+            document.body.classList.add('gss-landing');
+            const landingMain = hero.closest('main');
+            if (landingMain) landingMain.classList.add('gss-landing-main');
+
+            if (!hero.querySelector('.gss-hero-dots')) {
+                const dots = document.createElement('div');
+                dots.className = 'gss-hero-dots';
+                dots.setAttribute('aria-hidden', 'true');
+                ['#47b5b2', '#358e9b', '#2e6a85', '#224e70', '#153a63', '#0d2645'].forEach(c => {
+                    const s = document.createElement('span');
+                    s.style.backgroundColor = c;
+                    dots.appendChild(s);
+                });
+                hero.insertBefore(dots, hero.firstChild);
+            }
+        }
+    }
+
+    ensureStylesheet();
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', applyGlassTheme);
+    } else {
+        applyGlassTheme();
+    }
+})();
