@@ -1,731 +1,642 @@
-/* =========================================================
-   GSS LMS — Forgot Password + Live Admin Reset Panel (v2)
-   1) On index.html:
-      - Removes "New QAT? Create an account", "OR", "Continue with Google"
-      - Adds "Forgot Password?" (Verify & Reset + Request Admin Help)
-      - Saves requests to Supabase `password_reset_requests` (routed
-        to assigned Trainer, Department Head & General Admin) +
-        backup webhook.
-   2) On super-admin-dashboard.html / admin-dashboard.html:
-      - Shows live "Password Reset Requests" banner card ONLY when
-        pending requests exist in the logged-in user's scope.
-      - Allows Reset Password (with temp password generator + Copy)
-        or Reject.
-   ========================================================= */
+/* GSS LMS - Forgot Password & Password Reset Requests (v3 - with General Admin Personal Recovery Codes) */
 (function () {
-  if (window.__GSS_FORGOT_PW_V2__) return;
-  window.__GSS_FORGOT_PW_V2__ = true;
+  'use strict';
+  if (window.__GSS_LMS_FP_V3__) return;
+  window.__GSS_LMS_FP_V3__ = true;
 
   var SUPABASE_URL = 'https://vdglyvehezapesbrovqp.supabase.co';
-  var SUPABASE_ANON_KEY = 'sb_publishable_t0AeLmN1tQkQLaH5s968eA_KSeFdTGl';
+  var SUPABASE_KEY = 'sb_publishable_t0AeLmN1tQkQLaH5s968eA_KSeFdTGl';
   var SUPPORT_SCRIPT_URL =
     'https://script.google.com/macros/s/AKfycbySGYavrYriNmbs1OHIvtkCaP2y2-a3exXY9Bm0X8gvGgr9T405PzRRoWLTzUvTgvU/exec';
 
-  function readJson(k) {
-    try {
-      var r = localStorage.getItem(k);
-      return r ? JSON.parse(r) : null;
-    } catch (e) {
-      return null;
-    }
-  }
-
-  function getSession() {
-    var sa = readJson('currentSuperAdmin');
-    if (sa && sa.user_name && sa.bootstrap !== true) {
-      var dept = String(sa.department || 'General');
-      return {
-        role: 'super_admin',
-        gid: String(sa.super_admin_g_id || sa.gid || sa.user_name),
-        name: String(sa.super_admin_name || sa.name || sa.user_name),
-        department: dept,
-        isGeneral: ['general', 'all'].indexOf(dept.toLowerCase()) !== -1,
-      };
-    }
-    var ad = readJson('currentAdmin');
-    if (ad) {
-      return {
-        role: 'admin',
-        gid: String(ad.admin_g_id || ad.gid || ad.user_name),
-        name: String(ad.admin_name || ad.name || ad.user_name),
-        department: String(ad.department || 'Training'),
-        isGeneral: false,
-      };
-    }
-    return null;
-  }
-
-  function getClient(cb) {
-    if (window.LMS && window.LMS.db && typeof window.LMS.db.from === 'function') {
-      return cb(window.LMS.db);
-    }
-    if (window.supabaseClient && typeof window.supabaseClient.from === 'function') {
-      return cb(window.supabaseClient);
-    }
-    if (window.supabase && typeof window.supabase.createClient === 'function') {
-      window.__gssFpSb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-      return cb(window.__gssFpSb);
-    }
-    var s = document.createElement('script');
-    s.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
-    s.onload = function () {
-      if (window.supabase && typeof window.supabase.createClient === 'function') {
-        window.__gssFpSb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-        cb(window.__gssFpSb);
-      }
+  function sbHeaders(extra) {
+    var h = {
+      apikey: SUPABASE_KEY,
+      Authorization: 'Bearer ' + SUPABASE_KEY,
+      'Content-Type': 'application/json',
     };
-    document.head.appendChild(s);
+    if (extra) {
+      Object.keys(extra).forEach(function (k) { h[k] = extra[k]; });
+    }
+    return h;
   }
 
-  function likeEsc(str) {
-    return String(str || '').replace(/[\\%_]/g, '\\$&');
+  function sbFetch(path, opts) {
+    var o = opts || {};
+    return fetch(SUPABASE_URL + '/rest/v1/' + path, {
+      method: o.method || 'GET',
+      headers: sbHeaders(o.headers),
+      body: o.body !== undefined ? JSON.stringify(o.body) : undefined,
+    }).then(function (res) {
+      return res.text().then(function (txt) {
+        var json = null;
+        try { json = txt ? JSON.parse(txt) : null; } catch (e) { json = null; }
+        if (!res.ok) {
+          var err = new Error((json && (json.message || json.error)) || 'HTTP ' + res.status);
+          err.status = res.status;
+          err.code = json && json.code;
+          throw err;
+        }
+        return json;
+      });
+    });
   }
 
-  function normPhone(v) {
+  function isMissingTable(err) {
+    if (!err) return false;
+    var msg = String(err.message || '').toLowerCase();
+    return err.code === '42P01' || err.code === 'PGRST205' || err.status === 404 ||
+      msg.indexOf('does not exist') !== -1 || msg.indexOf('could not find') !== -1;
+  }
+
+  function escLike(s) { return String(s || '').replace(/[\\%_]/g, '\\$&'); }
+
+  function normalizePhone(v) {
     var d = String(v || '').replace(/\D/g, '');
     return d.length >= 9 ? d.slice(-9) : d;
   }
 
-  function esc(str) {
-    return String(str || '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+  function isGeneralAdmin(role, dept) {
+    if (String(role || '').toLowerCase() !== 'super_admin') return false;
+    var d = String(dept || '').trim().toLowerCase();
+    return d === 'general' || d === 'all';
   }
 
-  function genTempPw() {
-    var letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-    var a = letters[Math.floor(Math.random() * letters.length)];
-    var b = letters[Math.floor(Math.random() * letters.length)];
-    var n = Math.floor(1000 + Math.random() * 9000);
-    return 'Gss' + a + b + '@' + n;
+  function normalizeCode(input) {
+    return String(input || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   }
 
-  function roleLabel(r) {
-    var low = String(r || '').toLowerCase();
-    if (low === 'super_admin') return 'Head / Admin';
-    if (low === 'admin') return 'Trainer';
-    if (low === 'qat') return 'QAT';
-    return 'User';
+  function sha256Hex(text) {
+    var enc = new TextEncoder().encode(text);
+    return crypto.subtle.digest('SHA-256', enc).then(function (buf) {
+      return Array.from(new Uint8Array(buf)).map(function (b) {
+        return b.toString(16).padStart(2, '0');
+      }).join('');
+    });
   }
 
-  function toast(msg, isErr) {
-    var box = document.getElementById('gss-fp-toast');
-    if (!box) {
-      box = document.createElement('div');
-      box.id = 'gss-fp-toast';
-      document.body.appendChild(box);
+  function hashRecoveryCode(gid, rawCode) {
+    return sha256Hex('gss-ga-recovery:' + String(gid || '').trim().toLowerCase() + ':' + normalizeCode(rawCode));
+  }
+
+  function genTempPassword() {
+    var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+    var buf = new Uint32Array(4);
+    crypto.getRandomValues(buf);
+    var suffix = '';
+    for (var i = 0; i < 4; i++) suffix += chars[buf[i] % chars.length];
+    return 'Gss@' + suffix + String(1000 + (buf[0] % 9000));
+  }
+
+  function readJsonLS(key) {
+    try { var raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
+  }
+
+  function el(tag, attrs, children) {
+    var node = document.createElement(tag);
+    if (attrs) {
+      Object.keys(attrs).forEach(function (k) {
+        if (k === 'className') node.className = attrs[k];
+        else if (k === 'text') node.textContent = attrs[k];
+        else if (k === 'style' && typeof attrs[k] === 'object') Object.assign(node.style, attrs[k]);
+        else if (k.indexOf('on') === 0 && typeof attrs[k] === 'function') node.addEventListener(k.slice(2).toLowerCase(), attrs[k]);
+        else if (attrs[k] !== false && attrs[k] !== null && attrs[k] !== undefined) node.setAttribute(k, attrs[k] === true ? '' : String(attrs[k]));
+      });
     }
-    var el = document.createElement('div');
-    el.className = 'gss-fp-titem' + (isErr ? ' err' : '');
-    el.textContent = msg;
-    box.appendChild(el);
-    setTimeout(function () {
-      if (el.parentNode) el.parentNode.removeChild(el);
-    }, 4500);
+    if (children) {
+      children.forEach(function (ch) {
+        if (ch === null || ch === undefined || ch === false) return;
+        node.appendChild(typeof ch === 'string' ? document.createTextNode(ch) : ch);
+      });
+    }
+    return node;
   }
 
-  function injectStyles() {
-    if (document.getElementById('gss-fp-style')) return;
-    var css = [
-      '#gss-fp-toast{position:fixed;top:18px;right:18px;z-index:2147483646;display:flex;flex-direction:column;gap:8px;pointer-events:none;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}',
-      '.gss-fp-titem{background:rgba(6,78,59,.94);color:#ecfdf5;border:1px solid rgba(52,211,153,.45);backdrop-filter:blur(12px);padding:11px 16px;border-radius:12px;font-size:13px;font-weight:600;box-shadow:0 12px 30px rgba(0,0,0,.4);max-width:360px}',
-      '.gss-fp-titem.err{background:rgba(136,19,55,.94);border-color:rgba(251,113,133,.5);color:#fff1f2}',
-      '#gss-forgot-link-wrap{margin-top:14px;text-align:center}',
-      '#gss-forgot-open-btn{background:none;border:none;color:#60a5fa;font-size:12px;font-weight:600;cursor:pointer;padding:4px 8px}',
-      '#gss-forgot-open-btn:hover{text-decoration:underline;color:#93c5fd}',
-      '#gss-fp-modal,#gss-pr-modal{position:fixed;inset:0;z-index:2147483645;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.6);backdrop-filter:blur(6px);padding:16px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}',
-      '#gss-fp-modal.open,#gss-pr-modal.open{display:flex}',
-      '.gss-fp-card{position:relative;width:100%;max-width:400px;background:rgba(12,18,28,.93);border:1px solid rgba(255,255,255,.22);border-radius:24px;padding:28px;color:#fff;box-shadow:0 24px 60px rgba(0,0,0,.6)}',
-      '.gss-fp-close{position:absolute;top:12px;right:14px;background:none;border:none;color:#94a3b8;font-size:22px;font-weight:700;cursor:pointer}',
-      '.gss-fp-close:hover{color:#fff}',
-      '.gss-fp-title{margin:0;text-align:center;font-size:20px;font-weight:800;color:#fff}',
-      '.gss-fp-sub{margin:4px 0 14px;text-align:center;font-size:12px;color:rgba(255,255,255,.72)}',
-      '.gss-fp-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:4px;border-radius:12px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);margin-bottom:14px}',
-      '.gss-fp-tab{border:none;border-radius:9px;padding:7px 8px;font-size:12px;font-weight:600;cursor:pointer;background:transparent;color:rgba(255,255,255,.75)}',
-      '.gss-fp-tab.active{background:#2563eb;color:#fff}',
-      '.gss-fp-err{display:none;margin-bottom:12px;padding:10px 12px;border-radius:10px;background:#fff1f2;border:1px solid #fecdd3;color:#9f1239;font-size:12px;font-weight:600}',
-      '.gss-fp-err.show{display:block}',
-      '.gss-fp-ok{margin-bottom:12px;padding:10px 12px;border-radius:10px;background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;font-size:12px;font-weight:700}',
-      '.gss-fp-field{margin-bottom:12px}',
-      '.gss-fp-field label{display:block;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#cbd5e1;margin-bottom:4px}',
-      '.gss-fp-field input,.gss-fp-field textarea{width:100%;box-sizing:border-box;padding:9px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.22);background:rgba(15,23,42,.75);color:#fff;font-size:13px;outline:none}',
-      '.gss-fp-field input:focus,.gss-fp-field textarea:focus{border-color:#3b82f6}',
-      '.gss-fp-row-flex{display:flex;gap:8px}',
-      '.gss-fp-submit{width:100%;padding:10px;border:none;border-radius:10px;background:#2563eb;color:#fff;font-size:13px;font-weight:700;cursor:pointer}',
-      '.gss-fp-submit.green{background:#059669}',
-      '.gss-fp-submit.ghost{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.2)}',
-      '.gss-fp-submit:disabled{opacity:.6;cursor:not-allowed}',
-      '.gss-fp-back{margin-top:12px;text-align:center}',
-      '.gss-fp-back button{background:none;border:none;color:#60a5fa;font-size:12px;font-weight:600;cursor:pointer}',
-      '#gss-pr-panel{background:#fffbeb;border:2px solid #fcd34d;border-radius:16px;padding:18px;margin-bottom:24px;box-shadow:0 4px 16px rgba(0,0,0,.06);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#1c1917}',
-      '#gss-pr-panel.hidden{display:none}',
-      '.gss-pr-head{display:flex;justify-content:space-between;align-items:center;gap:10px;padding-bottom:10px;margin-bottom:12px;border-bottom:1px solid #fde68a;flex-wrap:wrap}',
-      '.gss-pr-head h3{margin:0;font-size:16px;font-weight:800;color:#451a03}',
-      '.gss-pr-head p{margin:2px 0 0;font-size:12px;color:#92400e}',
-      '.gss-pr-badge{padding:4px 10px;border-radius:999px;background:#fde68a;color:#78350f;font-size:11px;font-weight:700}',
-      '.gss-pr-item{background:#fff;border:1px solid #fde68a;border-radius:12px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px}',
-      '.gss-pr-item:last-child{margin-bottom:0}',
-      '.gss-pr-meta{font-size:12px;color:#57534e;line-height:1.5}',
-      '.gss-pr-role{display:inline-block;padding:1px 8px;border-radius:999px;background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;font-size:10px;font-weight:700;margin-right:6px}',
-      '.gss-pr-btns{display:flex;gap:8px;flex-shrink:0}',
-      '.gss-pr-btn{border:none;border-radius:10px;padding:8px 13px;font-size:12px;font-weight:700;cursor:pointer}',
-      '.gss-pr-btn-reset{background:#059669;color:#fff}',
-      '.gss-pr-btn-reject{background:#fff1f2;color:#be123c;border:1px solid #fecdd3}',
-      '.gss-pr-warn{margin-bottom:12px;padding:10px 12px;border-radius:10px;background:rgba(245,158,11,.18);border:1px solid rgba(251,191,36,.4);color:#fef3c7;font-size:12px}',
-    ].join('');
-    var st = document.createElement('style');
-    st.id = 'gss-fp-style';
-    st.textContent = css;
-    document.head.appendChild(st);
+  function showToast(msg, type) {
+    var color = type === 'error' ? '#be123c' : type === 'info' ? '#1d4ed8' : '#047857';
+    var toast = el('div', {
+      text: msg,
+      style: {
+        position: 'fixed', top: '18px', right: '18px', zIndex: '99999', maxWidth: '340px',
+        background: color, color: '#fff', padding: '12px 16px', borderRadius: '12px',
+        fontSize: '13px', fontWeight: '600', boxShadow: '0 10px 25px rgba(0,0,0,0.28)',
+        fontFamily: 'system-ui, -apple-system, sans-serif',
+      },
+    });
+    document.body.appendChild(toast);
+    setTimeout(function () { if (toast.parentNode) toast.parentNode.removeChild(toast); }, 3600);
   }
 
-  /* =========================================================
-     PART A: Login Modal Patch (index.html)
-     ========================================================= */
+  function findAccount(gid) {
+    var tables = [
+      { role: 'super_admin', table: 'super_admin', idCol: 'super_admin_g_id', emailCol: 'biz_mail', nameCol: 'super_admin_name' },
+      { role: 'admin', table: 'admins', idCol: 'admin_g_id', emailCol: 'email', nameCol: 'admin_name' },
+      { role: 'qat', table: 'qats', idCol: 'qat_g_id', emailCol: 'email', nameCol: 'name' },
+    ];
+    var i = 0;
+    function next() {
+      if (i >= tables.length) return Promise.resolve(null);
+      var t = tables[i++];
+      var q = t.table + '?select=*&' + encodeURIComponent(t.idCol) + '=ilike.' + encodeURIComponent(escLike(gid)) + '&limit=1';
+      return sbFetch(q).then(function (rows) {
+        if (rows && rows.length > 0) return { meta: t, row: rows[0] };
+        return next();
+      });
+    }
+    return next();
+  }
+
   function patchLoginModal() {
     var modal = document.getElementById('login-modal');
     if (!modal || modal.dataset.gssFpPatched === '1') return;
     var form = modal.querySelector('#login-form') || modal.querySelector('form');
     if (!form) return;
+    modal.dataset.gssFpPatched = '1';
 
-    modal.querySelectorAll('a, button, p, span, div').forEach(function (el) {
-      if (el.closest('#login-form') || el.id === 'gss-forgot-open-btn' || el.id === 'gss-forgot-link-wrap') return;
-      var txt = (el.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
-      if (txt === 'new qat? create an account' || txt === 'or' || txt === 'continue with google') {
-        var box = el.closest('div');
-        if (box && box !== modal && !box.querySelector('#login-form') && !box.querySelector('form')) {
-          box.style.display = 'none';
-        } else {
-          el.style.display = 'none';
-        }
+    var cur = form.nextElementSibling;
+    while (cur) {
+      var nxt = cur.nextElementSibling;
+      var txt = (cur.textContent || '').toLowerCase();
+      var isClose = cur.id === 'close-login-modal' ||
+        cur.getAttribute('aria-label') === 'Close login modal' ||
+        (cur.tagName === 'BUTTON' && (cur.textContent || '').trim() === '×');
+      if (!isClose && (txt.indexOf('create an account') !== -1 || txt.indexOf('new qat') !== -1 ||
+          txt.indexOf('continue with google') !== -1 || txt.trim() === 'or')) {
+        cur.remove();
       }
-    });
-
-    if (!document.getElementById('gss-forgot-link-wrap')) {
-      var wrap = document.createElement('div');
-      wrap.id = 'gss-forgot-link-wrap';
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.id = 'gss-forgot-open-btn';
-      btn.textContent = 'Forgot Password?';
-      btn.onclick = openForgotModal;
-      wrap.appendChild(btn);
-      form.parentNode.insertBefore(wrap, form.nextSibling);
+      cur = nxt;
     }
 
-    modal.dataset.gssFpPatched = '1';
+    form.insertAdjacentElement('afterend', el('div', { style: { marginTop: '14px', textAlign: 'center' } }, [
+      el('button', {
+        type: 'button', id: 'gss-forgot-password-btn', text: 'Forgot Password?',
+        style: { background: 'transparent', border: 'none', color: '#3b82f6', fontSize: '12px', fontWeight: '600', cursor: 'pointer' },
+        onClick: function () {
+          modal.classList.add('hidden');
+          modal.style.display = 'none';
+          openForgotModal();
+        },
+      }),
+    ]));
+
+    var loginBtn = document.getElementById('login-btn');
+    if (loginBtn) {
+      loginBtn.addEventListener('click', function () {
+        modal.style.display = '';
+        modal.classList.remove('hidden');
+      });
+    }
   }
 
-  var fpState = { tab: 'verify', step: 'verify', verified: null, error: '' };
+  function makeInput(type, placeholder, extraStyle) {
+    return el('input', {
+      type: type, placeholder: placeholder, required: true,
+      style: Object.assign({
+        width: '100%', boxSizing: 'border-box', padding: '10px 12px', fontSize: '13px',
+        borderRadius: '10px', border: '1px solid rgba(255,255,255,0.22)',
+        background: 'rgba(15,23,42,0.55)', color: '#fff', outline: 'none',
+      }, extraStyle || {}),
+    });
+  }
 
-  function setLoginVisible(show, prefillId) {
-    var lm = document.getElementById('login-modal');
-    if (!lm) return;
-    if (show) {
-      lm.classList.remove('hidden');
-      lm.style.display = 'flex';
-      if (prefillId) {
-        var uIn = lm.querySelector('#login-username, input[type="text"], input[type="email"]');
-        if (uIn) uIn.value = prefillId;
-      }
-    } else {
-      lm.classList.add('hidden');
-    }
+  function makeLabel(text) {
+    return el('label', {
+      text: text,
+      style: {
+        display: 'block', fontSize: '11px', fontWeight: '700', letterSpacing: '0.05em',
+        textTransform: 'uppercase', color: 'rgba(255,255,255,0.75)', marginBottom: '5px',
+      },
+    });
   }
 
   function openForgotModal() {
-    injectStyles();
-    if (!document.getElementById('gss-fp-modal')) {
-      var el = document.createElement('div');
-      el.id = 'gss-fp-modal';
-      el.innerHTML = '<div class="gss-fp-card" id="gss-fp-card"></div>';
-      document.body.appendChild(el);
-    }
-    var prefill = '';
-    var lm = document.getElementById('login-modal');
-    if (lm) {
-      var uIn = lm.querySelector('#login-username, input[type="text"], input[type="email"]');
-      if (uIn && uIn.value) prefill = uIn.value.trim();
-    }
-    setLoginVisible(false);
-    fpState = { tab: 'verify', step: 'verify', verified: null, error: '' };
-    renderFpModal(prefill);
-    document.getElementById('gss-fp-modal').classList.add('open');
-  }
+    var existing = document.getElementById('gss-fp-modal');
+    if (existing) existing.remove();
 
-  function closeFpModal() {
-    var m = document.getElementById('gss-fp-modal');
-    if (m) m.classList.remove('open');
-  }
+    var state = { tab: 'verify', step: 'verify', verified: null, busy: false, err: '' };
 
-  function backToLogin(prefill) {
-    closeFpModal();
-    setLoginVisible(true, prefill);
-  }
-
-  function showFpErr(msg) {
-    fpState.error = msg;
-    var el = document.getElementById('gss-fp-err');
-    if (el) {
-      el.textContent = msg;
-      el.classList.toggle('show', Boolean(msg));
-    }
-  }
-
-  function renderFpModal(prefill) {
-    var card = document.getElementById('gss-fp-card');
-    if (!card) return;
-    var preGid = prefill && prefill.indexOf('@') === -1 ? prefill : '';
-    var preEmail = prefill && prefill.indexOf('@') !== -1 ? prefill : '';
-
-    var tabs =
-      fpState.step === 'verify'
-        ? '<div class="gss-fp-tabs">' +
-          '<button type="button" class="gss-fp-tab' + (fpState.tab === 'verify' ? ' active' : '') + '" id="gss-tab-verify">Verify &amp; Reset</button>' +
-          '<button type="button" class="gss-fp-tab' + (fpState.tab === 'help' ? ' active' : '') + '" id="gss-tab-help">Request Admin Help</button>' +
-          '</div>'
-        : '';
-
-    var body = '';
-    if (fpState.step === 'reset' && fpState.verified) {
-      body =
-        '<div class="gss-fp-ok">Verified: ' + esc(fpState.verified.name) + ' (' + esc(fpState.verified.gid) + ')</div>' +
-        '<form id="gss-fp-reset-form">' +
-        '<div class="gss-fp-field"><label>New Password</label><input type="password" id="gss-fp-npw" minlength="8" placeholder="At least 8 characters" required></div>' +
-        '<div class="gss-fp-field"><label>Confirm New Password</label><input type="password" id="gss-fp-cpw" minlength="8" placeholder="Re-enter new password" required></div>' +
-        '<button type="submit" class="gss-fp-submit green" id="gss-fp-sub">Update Password</button>' +
-        '</form>';
-    } else if (fpState.tab === 'verify') {
-      body =
-        '<form id="gss-fp-verify-form">' +
-        '<div class="gss-fp-field"><label>G ID</label><input type="text" id="gss-fp-gid" value="' + esc(preGid) + '" placeholder="e.g. G26184" required></div>' +
-        '<div class="gss-fp-field"><label>Registered Email</label><input type="email" id="gss-fp-email" value="' + esc(preEmail) + '" placeholder="Enter your registered email" required></div>' +
-        '<div class="gss-fp-field"><label>Contact Number</label><input type="tel" id="gss-fp-phone" placeholder="07XXXXXXXX" required></div>' +
-        '<button type="submit" class="gss-fp-submit" id="gss-fp-sub">Verify Account</button>' +
-        '</form>';
-    } else {
-      body =
-        '<p class="gss-fp-sub" style="text-align:left;margin-top:0">Email හෝ Contact අංකය මතක නැත්නම්, ඔබගේ විස්තර අදාළ Trainer / Department Head / General Admin වෙත යවන්න.</p>' +
-        '<form id="gss-fp-help-form">' +
-        '<div class="gss-fp-field"><label>G ID</label><input type="text" id="gss-fp-gid" value="' + esc(preGid) + '" placeholder="e.g. G26184" required></div>' +
-        '<div class="gss-fp-field"><label>Contact Number</label><input type="tel" id="gss-fp-phone" placeholder="07XXXXXXXX" required></div>' +
-        '<div class="gss-fp-field"><label>Note (Optional)</label><textarea id="gss-fp-note" rows="2" placeholder="Any helpful details..."></textarea></div>' +
-        '<button type="submit" class="gss-fp-submit" id="gss-fp-sub">Send Reset Request</button>' +
-        '</form>';
-    }
-
-    card.innerHTML =
-      '<button type="button" class="gss-fp-close" id="gss-fp-close">&times;</button>' +
-      '<h3 class="gss-fp-title">Forgot Password?</h3>' +
-      '<p class="gss-fp-sub">ඔබගේ ගිණුම තහවුරු කර නව මුරපදයක් සකසා ගන්න.</p>' +
-      tabs +
-      '<div class="gss-fp-err' + (fpState.error ? ' show' : '') + '" id="gss-fp-err">' + esc(fpState.error) + '</div>' +
-      body +
-      '<div class="gss-fp-back"><button type="button" id="gss-fp-back">&larr; Back to Login</button></div>';
-
-    document.getElementById('gss-fp-close').onclick = closeFpModal;
-    document.getElementById('gss-fp-back').onclick = function () { backToLogin(); };
-    var tv = document.getElementById('gss-tab-verify');
-    if (tv) tv.onclick = function () { fpState.tab = 'verify'; fpState.error = ''; renderFpModal(); };
-    var th = document.getElementById('gss-tab-help');
-    if (th) th.onclick = function () { fpState.tab = 'help'; fpState.error = ''; renderFpModal(); };
-    var vf = document.getElementById('gss-fp-verify-form');
-    if (vf) vf.onsubmit = handleFpVerify;
-    var rf = document.getElementById('gss-fp-reset-form');
-    if (rf) rf.onsubmit = handleFpReset;
-    var hf = document.getElementById('gss-fp-help-form');
-    if (hf) hf.onsubmit = handleFpHelp;
-  }
-
-  function handleFpVerify(e) {
-    e.preventDefault();
-    showFpErr('');
-    var gid = document.getElementById('gss-fp-gid').value.trim();
-    var email = document.getElementById('gss-fp-email').value.trim().toLowerCase();
-    var phone = normPhone(document.getElementById('gss-fp-phone').value);
-    if (!gid || !email || phone.length < 9) {
-      showFpErr('කරුණාකර නිවැරදි G ID, Email සහ Contact අංකය ඇතුළත් කරන්න.');
-      return;
-    }
-    var btn = document.getElementById('gss-fp-sub');
-    btn.disabled = true;
-    btn.textContent = 'Verifying...';
-
-    getClient(async function (sb) {
-      try {
-        var tables = [
-          { table: 'super_admin', idCol: 'super_admin_g_id', emailCol: 'biz_mail', nameCol: 'super_admin_name' },
-          { table: 'admins', idCol: 'admin_g_id', emailCol: 'email', nameCol: 'admin_name' },
-          { table: 'qats', idCol: 'qat_g_id', emailCol: 'email', nameCol: 'name' },
-        ];
-        var matched = null;
-        for (var i = 0; i < tables.length; i++) {
-          var t = tables[i];
-          var res = await sb.from(t.table).select('*').ilike(t.idCol, likeEsc(gid)).limit(1);
-          if (res.error) throw res.error;
-          var row = res.data && res.data[0];
-          if (!row) continue;
-          if (String(row[t.emailCol] || '').trim().toLowerCase() === email && normPhone(row.contact || '') === phone) {
-            matched = {
-              table: t.table,
-              idCol: t.idCol,
-              gid: String(row[t.idCol] || gid),
-              name: String(row[t.nameCol] || row.user_name || gid),
-            };
-            break;
-          }
-        }
-        if (!matched) {
-          showFpErr('ලබා දුන් විස්තර ගැලපෙන්නේ නැත. කරුණාකර G ID, Email සහ Contact අංකය නිවැරදිව පරීක්ෂා කරන්න.');
-          btn.disabled = false;
-          btn.textContent = 'Verify Account';
-          return;
-        }
-        fpState.verified = matched;
-        fpState.step = 'reset';
-        fpState.error = '';
-        renderFpModal();
-      } catch (err) {
-        showFpErr((err && err.message) || 'Unable to verify account.');
-        btn.disabled = false;
-        btn.textContent = 'Verify Account';
-      }
+    var overlay = el('div', {
+      id: 'gss-fp-modal', role: 'dialog', 'aria-modal': 'true',
+      style: {
+        position: 'fixed', inset: '0', background: 'rgba(0,0,0,0.58)', backdropFilter: 'blur(6px)',
+        display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: '99990',
+        padding: '16px', fontFamily: 'system-ui, -apple-system, sans-serif',
+      },
     });
-  }
-
-  function handleFpReset(e) {
-    e.preventDefault();
-    if (!fpState.verified) return;
-    showFpErr('');
-    var npw = document.getElementById('gss-fp-npw').value.trim();
-    var cpw = document.getElementById('gss-fp-cpw').value.trim();
-    if (npw.length < 8) return showFpErr('නව මුරපදය අවම වශයෙන් අකුරු 8ක් විය යුතුය.');
-    if (npw !== cpw) return showFpErr('මුරපද දෙක ගැලපෙන්නේ නැත.');
-    var btn = document.getElementById('gss-fp-sub');
-    btn.disabled = true;
-    btn.textContent = 'Updating...';
-
-    getClient(async function (sb) {
-      try {
-        var upd = await sb
-          .from(fpState.verified.table)
-          .update({ password: npw, confirm_password: npw })
-          .eq(fpState.verified.idCol, fpState.verified.gid);
-        if (upd.error) throw upd.error;
-        toast('Password සාර්ථකව වෙනස් කරන ලදී! දැන් නව Password එකෙන් Login වන්න.');
-        backToLogin(fpState.verified.gid);
-      } catch (err) {
-        showFpErr((err && err.message) || 'Failed to update password.');
-        btn.disabled = false;
-        btn.textContent = 'Update Password';
-      }
+    var card = el('div', {
+      style: {
+        position: 'relative', width: '100%', maxWidth: '390px', borderRadius: '24px', padding: '28px',
+        background: 'rgba(15,23,42,0.92)', border: '1px solid rgba(255,255,255,0.16)',
+        boxShadow: '0 24px 60px rgba(0,0,0,0.55)', color: '#fff',
+      },
     });
-  }
+    var body = el('div');
 
-  function handleFpHelp(e) {
-    e.preventDefault();
-    showFpErr('');
-    var gid = document.getElementById('gss-fp-gid').value.trim();
-    var phone = document.getElementById('gss-fp-phone').value.trim();
-    var note = document.getElementById('gss-fp-note').value.trim();
-    if (!gid || !phone) return showFpErr('කරුණාකර G ID සහ Contact අංකය ඇතුළත් කරන්න.');
-    var btn = document.getElementById('gss-fp-sub');
-    btn.disabled = true;
-    btn.textContent = 'Sending...';
-
-    getClient(async function (sb) {
-      try {
-        var matchedRole = 'unknown';
-        var matchedName = gid;
-        var matchedDept = 'General';
-        var matchedEmail = '';
-        var targetAdmin = '';
-
-        var tables = [
-          { role: 'qat', table: 'qats', idCol: 'qat_g_id', emailCol: 'email', nameCol: 'name' },
-          { role: 'admin', table: 'admins', idCol: 'admin_g_id', emailCol: 'email', nameCol: 'admin_name' },
-          { role: 'super_admin', table: 'super_admin', idCol: 'super_admin_g_id', emailCol: 'biz_mail', nameCol: 'super_admin_name' },
-        ];
-        for (var i = 0; i < tables.length; i++) {
-          var t = tables[i];
-          var res = await sb.from(t.table).select('*').ilike(t.idCol, likeEsc(gid)).limit(1);
-          var row = res.data && res.data[0];
-          if (!row) continue;
-          matchedRole = t.role;
-          matchedName = String(row[t.nameCol] || row.user_name || gid);
-          matchedDept = String(row.department || (t.role === 'super_admin' ? 'General' : 'Training'));
-          matchedEmail = String(row[t.emailCol] || '');
-          if (t.role === 'qat') targetAdmin = String(row.registered_via_admin || '');
-          break;
+    function closeAndBack(prefillGid) {
+      overlay.remove();
+      var loginModal = document.getElementById('login-modal');
+      if (loginModal) {
+        loginModal.style.display = '';
+        loginModal.classList.remove('hidden');
+        if (prefillGid) {
+          var idInput = loginModal.querySelector('#login-username') || loginModal.querySelector('input[type="text"]');
+          if (idInput) idInput.value = prefillGid;
         }
+      }
+    }
 
-        var savedInDb = false;
-        try {
-          var ins = await sb.from('password_reset_requests').insert([
-            {
-              user_gid: gid,
-              user_name: matchedName,
-              user_role: matchedRole,
-              department: matchedDept,
-              contact: phone,
-              email: matchedEmail || null,
-              note: note || null,
-              target_admin_gid: targetAdmin || null,
-              status: 'pending',
-            },
-          ]);
-          if (!ins.error) savedInDb = true;
-        } catch (err) {}
+    function setErr(msg) { state.err = msg || ''; render(); }
 
-        fetch(SUPPORT_SCRIPT_URL, {
-          method: 'POST',
-          body: JSON.stringify({
-            form_type: 'support_ticket',
-            issue_type: 'Password Reset Request',
-            support_message:
-              'Password Reset Request\nG ID: ' + gid +
-              '\nRole: ' + matchedRole +
-              '\nDepartment: ' + matchedDept +
-              '\nContact: ' + phone +
-              '\nNote: ' + (note || '-') +
-              '\nSaved to Dashboard: ' + (savedInDb ? 'Yes' : 'No'),
-            file_data: '',
-            file_name: '',
+    function render() {
+      while (body.firstChild) body.removeChild(body.firstChild);
+
+      body.appendChild(el('div', { style: { textAlign: 'center', marginBottom: '14px' } }, [
+        el('h3', { text: 'Forgot Password?', style: { margin: '0', fontSize: '20px', fontWeight: '700' } }),
+        el('p', { text: 'ඔබගේ ගිණුම තහවුරු කර නව මුරපදයක් සකසා ගන්න.', style: { margin: '6px 0 0', fontSize: '12px', color: 'rgba(255,255,255,0.72)' } }),
+      ]));
+
+      if (state.step === 'verify') {
+        body.appendChild(el('div', {
+          style: {
+            display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px', padding: '4px',
+            borderRadius: '12px', background: 'rgba(255,255,255,0.08)',
+            border: '1px solid rgba(255,255,255,0.14)', marginBottom: '14px',
+          },
+        }, [
+          el('button', {
+            type: 'button', text: 'Verify & Reset',
+            style: { padding: '7px 8px', borderRadius: '9px', border: 'none', fontSize: '12px', fontWeight: '600', cursor: 'pointer',
+              background: state.tab === 'verify' ? '#2563eb' : 'transparent', color: state.tab === 'verify' ? '#fff' : 'rgba(255,255,255,0.75)' },
+            onClick: function () { state.tab = 'verify'; setErr(''); },
           }),
-        }).catch(function () {});
-
-        toast('ඔබගේ Password Reset ඉල්ලීම අදාළ Trainer / Department Head / General Admin වෙත යවන ලදී!');
-        backToLogin(gid);
-      } catch (err) {
-        showFpErr('Connection error. Please try again.');
-        btn.disabled = false;
-        btn.textContent = 'Send Reset Request';
+          el('button', {
+            type: 'button', text: 'Request Admin Help',
+            style: { padding: '7px 8px', borderRadius: '9px', border: 'none', fontSize: '12px', fontWeight: '600', cursor: 'pointer',
+              background: state.tab === 'help' ? '#2563eb' : 'transparent', color: state.tab === 'help' ? '#fff' : 'rgba(255,255,255,0.75)' },
+            onClick: function () { state.tab = 'help'; setErr(''); },
+          }),
+        ]));
       }
-    });
+
+      if (state.err) {
+        body.appendChild(el('div', {
+          text: state.err,
+          style: {
+            padding: '10px 12px', marginBottom: '12px', borderRadius: '10px',
+            background: '#fff1f2', border: '1px solid #fecdd3', color: '#9f1239',
+            fontSize: '12px', fontWeight: '600', lineHeight: '1.45',
+          },
+        }));
+      }
+
+      if (state.step === 'verify' && state.tab === 'verify') {
+        var gidIn = makeInput('text', 'e.g. G26184');
+        var emailIn = makeInput('email', 'Enter your registered email');
+        var telIn = makeInput('tel', '07XXXXXXXX');
+        body.appendChild(el('form', {
+          style: { display: 'flex', flexDirection: 'column', gap: '12px' },
+          onSubmit: function (e) {
+            e.preventDefault();
+            var gid = gidIn.value.trim();
+            var email = emailIn.value.trim().toLowerCase();
+            var phone = normalizePhone(telIn.value);
+            if (!gid || !email || phone.length < 9) {
+              setErr('කරුණාකර නිවැරදි G ID, Email සහ Contact අංකය ඇතුළත් කරන්න.');
+              return;
+            }
+            state.busy = true; state.err = ''; render();
+            findAccount(gid).then(function (found) {
+              if (!found) {
+                state.busy = false;
+                setErr('ලබා දුන් විස්තර ගැලපෙන්නේ නැත. කරුණාකර G ID, Email සහ Contact අංකය නිවැරදිව පරීක්ෂා කරන්න.');
+                return;
+              }
+              var row = found.row, m = found.meta;
+              var rowEmail = String(row[m.emailCol] || '').trim().toLowerCase();
+              var rowPhone = normalizePhone(row.contact || '');
+              if (rowEmail !== email || rowPhone.length < 9 || rowPhone !== phone) {
+                state.busy = false;
+                setErr('ලබා දුන් විස්තර ගැලපෙන්නේ නැත. කරුණාකර G ID, Email සහ Contact අංකය නිවැරදිව පරීක්ෂා කරන්න.');
+                return;
+              }
+              state.verified = {
+                role: m.role, table: m.table, idCol: m.idCol,
+                gid: String(row[m.idCol] || gid),
+                name: String(row[m.nameCol] || row.user_name || gid),
+                department: String(row.department || ''),
+              };
+              state.busy = false;
+              state.step = isGeneralAdmin(m.role, row.department) ? 'ga_code' : 'reset';
+              render();
+            }).catch(function (err) {
+              state.busy = false;
+              setErr(err.message || 'Unable to verify account right now.');
+            });
+          },
+        }, [
+          el('div', null, [makeLabel('G ID'), gidIn]),
+          el('div', null, [makeLabel('Registered Email'), emailIn]),
+          el('div', null, [makeLabel('Contact Number'), telIn]),
+          el('button', {
+            type: 'submit', text: state.busy ? 'Verifying...' : 'Verify Account', disabled: state.busy,
+            style: { width: '100%', padding: '11px', borderRadius: '10px', border: 'none', background: '#2563eb', color: '#fff', fontSize: '13px', fontWeight: '600', cursor: 'pointer' },
+          }),
+        ]));
+      } else if (state.step === 'ga_code' && state.verified) {
+        var codeIn = makeInput('text', 'GSS-XXXX-XXXX', {
+          fontFamily: 'ui-monospace, SFMono-Regular, monospace', textTransform: 'uppercase', letterSpacing: '0.06em',
+        });
+        codeIn.setAttribute('autocomplete', 'off');
+        body.appendChild(el('form', {
+          style: { display: 'flex', flexDirection: 'column', gap: '12px' },
+          onSubmit: function (e) {
+            e.preventDefault();
+            var rawCode = codeIn.value.trim();
+            if (normalizeCode(rawCode).length < 8) {
+              setErr('කරුණාකර ඔබගේ One-Time Recovery Code එක ඇතුළත් කරන්න.');
+              return;
+            }
+            state.busy = true; state.err = ''; render();
+            var cleanGid = state.verified.gid.trim();
+            sbFetch('general_admin_recovery_codes?select=id,code_hash,used_at&user_gid=ilike.' + encodeURIComponent(escLike(cleanGid)))
+              .then(function (rows) {
+                var unused = (rows || []).filter(function (r) { return !r.used_at; });
+                if (unused.length === 0) {
+                  state.busy = false;
+                  setErr('මෙම General Admin ගිණුමට භාවිත කළ හැකි Recovery Codes නොමැත. කරුණාකර "Request Admin Help" භාවිත කරන්න හෝ Login වූ පසු Settings හි Recovery Codes සකසා ගන්න.');
+                  return;
+                }
+                return hashRecoveryCode(cleanGid, rawCode).then(function (expectedHash) {
+                  var match = unused.find(function (r) { return r.code_hash === expectedHash; });
+                  state.busy = false;
+                  if (!match) {
+                    setErr('මෙම Recovery Code එක වැරදියි හෝ දැනටමත් භාවිත කර ඇත. කරුණාකර වෙනත් code එකක් උත්සාහ කරන්න.');
+                    return;
+                  }
+                  state.verified.recoveryCodeId = match.id;
+                  state.step = 'reset';
+                  render();
+                });
+              })
+              .catch(function (err) {
+                state.busy = false;
+                if (isMissingTable(err)) setErr('Recovery Codes පහසුකම තවම සකස් කර නැත. කරුණාකර Developer හරහා 1-time SQL එක run කරන්න.');
+                else setErr(err.message || 'Unable to verify recovery code.');
+              });
+          },
+        }, [
+          el('div', {
+            style: { padding: '10px 12px', borderRadius: '10px', background: '#fffbeb', border: '1px solid #fde68a', color: '#78350f', fontSize: '12px', lineHeight: '1.45' },
+          }, [
+            el('div', { text: 'General Admin Verification', style: { fontWeight: '700', marginBottom: '2px' } }),
+            el('div', { text: state.verified.name + ' (' + state.verified.gid + ') ගිණුමේ ආරක්ෂාව සඳහා Settings හි සුරකින ලද ඔබගේ One-Time Recovery Code එකක් ඇතුළත් කරන්න.' }),
+          ]),
+          el('div', null, [makeLabel('One-Time Recovery Code'), codeIn]),
+          el('button', {
+            type: 'submit', text: state.busy ? 'Checking...' : 'Verify Recovery Code', disabled: state.busy,
+            style: { width: '100%', padding: '11px', borderRadius: '10px', border: 'none', background: '#d97706', color: '#fff', fontSize: '13px', fontWeight: '600', cursor: 'pointer' },
+          }),
+          el('button', {
+            type: 'button', text: 'Lost your recovery codes? Request help',
+            style: { background: 'transparent', border: 'none', color: '#60a5fa', fontSize: '11px', fontWeight: '600', cursor: 'pointer', textAlign: 'center' },
+            onClick: function () { state.err = ''; state.tab = 'help'; state.step = 'verify'; render(); },
+          }),
+        ]));
+      } else if (state.step === 'reset' && state.verified) {
+        var pw1 = makeInput('password', 'At least 8 characters');
+        var pw2 = makeInput('password', 'Re-enter new password');
+        body.appendChild(el('form', {
+          style: { display: 'flex', flexDirection: 'column', gap: '12px' },
+          onSubmit: function (e) {
+            e.preventDefault();
+            var n1 = pw1.value.trim(), n2 = pw2.value.trim();
+            if (n1.length < 8) { setErr('නව මුරපදය අවම වශයෙන් අකුරු 8ක් විය යුතුය.'); return; }
+            if (n1 !== n2) { setErr('මුරපද දෙක ගැලපෙන්නේ නැත (Passwords do not match).'); return; }
+            state.busy = true; state.err = ''; render();
+
+            var consumePromise = Promise.resolve(true);
+            if (state.verified.role === 'super_admin' && state.verified.recoveryCodeId) {
+              consumePromise = sbFetch(
+                'general_admin_recovery_codes?id=eq.' + encodeURIComponent(state.verified.recoveryCodeId) + '&used_at=is.null',
+                { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: { used_at: new Date().toISOString() } }
+              ).then(function (updated) { return Boolean(updated && updated.length > 0); });
+            }
+
+            consumePromise.then(function (ok) {
+              if (!ok) {
+                state.busy = false; state.step = 'ga_code';
+                setErr('මෙම Recovery Code එක දැනටමත් භාවිත කර ඇත. කරුණාකර වෙනත් code එකක් භාවිත කරන්න.');
+                return;
+              }
+              var patchPath = state.verified.table + '?' + encodeURIComponent(state.verified.idCol) + '=eq.' + encodeURIComponent(state.verified.gid);
+              return sbFetch(patchPath, { method: 'PATCH', body: { password: n1, confirm_password: n1 } }).then(function () {
+                showToast('Password සාර්ථකව වෙනස් කරන ලදී! දැන් නව Password එකෙන් Login වන්න.', 'success');
+                closeAndBack(state.verified.gid);
+              });
+            }).catch(function (err) {
+              state.busy = false;
+              setErr(err.message || 'Failed to update password.');
+            });
+          },
+        }, [
+          el('div', {
+            text: 'Verified: ' + state.verified.name + ' (' + state.verified.gid + ')',
+            style: { padding: '9px 12px', borderRadius: '10px', background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#065f46', fontSize: '12px', fontWeight: '700' },
+          }),
+          el('div', null, [makeLabel('New Password'), pw1]),
+          el('div', null, [makeLabel('Confirm New Password'), pw2]),
+          el('button', {
+            type: 'submit', text: state.busy ? 'Updating...' : 'Update Password', disabled: state.busy,
+            style: { width: '100%', padding: '11px', borderRadius: '10px', border: 'none', background: '#059669', color: '#fff', fontSize: '13px', fontWeight: '600', cursor: 'pointer' },
+          }),
+        ]));
+      } else {
+        var hGid = makeInput('text', 'e.g. G26184');
+        var hTel = makeInput('tel', '07XXXXXXXX');
+        var hNote = el('textarea', {
+          rows: '2', placeholder: 'Any helpful details...',
+          style: {
+            width: '100%', boxSizing: 'border-box', padding: '10px 12px', fontSize: '13px', borderRadius: '10px',
+            border: '1px solid rgba(255,255,255,0.22)', background: 'rgba(15,23,42,0.55)', color: '#fff', resize: 'none', outline: 'none',
+          },
+        });
+        body.appendChild(el('form', {
+          style: { display: 'flex', flexDirection: 'column', gap: '12px' },
+          onSubmit: function (e) {
+            e.preventDefault();
+            var gid = hGid.value.trim(), contact = hTel.value.trim(), note = hNote.value.trim();
+            if (!gid || !contact) { setErr('කරුණාකර ඔබගේ G ID සහ Contact අංකය ඇතුළත් කරන්න.'); return; }
+            state.busy = true; state.err = ''; render();
+            findAccount(gid).catch(function () { return null; }).then(function (found) {
+              var role = found ? found.meta.role : 'unknown';
+              var name = found ? String(found.row[found.meta.nameCol] || found.row.user_name || gid) : gid;
+              var dept = found ? String(found.row.department || (role === 'super_admin' ? 'General' : 'Training')) : 'General';
+              var email = found ? String(found.row[found.meta.emailCol] || '') : '';
+              var targetAdmin = found && role === 'qat' ? String(found.row.registered_via_admin || '') : '';
+              return sbFetch('password_reset_requests', {
+                method: 'POST',
+                body: { user_gid: gid, user_name: name, user_role: role, department: dept, contact: contact, email: email || null, note: note || null, target_admin_gid: targetAdmin || null, status: 'pending' },
+              }).then(function () { return { saved: true, role: role, dept: dept }; })
+                .catch(function () { return { saved: false, role: role, dept: dept }; });
+            }).then(function (res) {
+              return fetch(SUPPORT_SCRIPT_URL, {
+                method: 'POST',
+                body: JSON.stringify({
+                  form_type: 'support_ticket', issue_type: 'Password Reset Request',
+                  support_message: 'Password Reset Request\nG ID: ' + gid + '\nRole: ' + res.role + '\nDepartment: ' + res.dept + '\nContact: ' + contact + '\nNote: ' + (note || '-') + '\nSaved to Dashboard: ' + (res.saved ? 'Yes' : 'No'),
+                  file_data: '', file_name: '',
+                }),
+              }).catch(function () {});
+            }).then(function () {
+              showToast('ඔබගේ Password Reset ඉල්ලීම අදාළ Trainer / Department Head / General Admin වෙත යවන ලදී!', 'success');
+              closeAndBack(gid);
+            });
+          },
+        }, [
+          el('p', { text: 'Email හෝ Contact අංකය මතක නැත්නම්, ඔබගේ විස්තර Admin වෙත යවා Password Reset ඉල්ලීමක් කරන්න.', style: { margin: '0', fontSize: '12px', color: 'rgba(255,255,255,0.75)', lineHeight: '1.45' } }),
+          el('div', null, [makeLabel('G ID'), hGid]),
+          el('div', null, [makeLabel('Contact Number'), hTel]),
+          el('div', null, [makeLabel('Note (Optional)'), hNote]),
+          el('button', {
+            type: 'submit', text: state.busy ? 'Sending...' : 'Send Reset Request', disabled: state.busy,
+            style: { width: '100%', padding: '11px', borderRadius: '10px', border: 'none', background: '#2563eb', color: '#fff', fontSize: '13px', fontWeight: '600', cursor: 'pointer' },
+          }),
+        ]));
+      }
+
+      body.appendChild(el('div', { style: { marginTop: '14px', textAlign: 'center' } }, [
+        el('button', {
+          type: 'button', text: '← Back to Login',
+          style: { background: 'transparent', border: 'none', color: '#60a5fa', fontSize: '12px', fontWeight: '600', cursor: 'pointer' },
+          onClick: function () { closeAndBack(); },
+        }),
+      ]));
+    }
+
+    card.appendChild(el('button', {
+      type: 'button', 'aria-label': 'Close forgot password modal', text: '×',
+      style: { position: 'absolute', top: '12px', right: '14px', background: 'transparent', border: 'none', color: 'rgba(255,255,255,0.65)', fontSize: '22px', fontWeight: '700', cursor: 'pointer' },
+      onClick: function () { overlay.remove(); },
+    }));
+    card.appendChild(body);
+    overlay.appendChild(card);
+    document.body.appendChild(overlay);
+    render();
   }
 
-  /* =========================================================
-     PART B: Live Admin / Dept Head / Trainer Reset Panel
-     ========================================================= */
-  function startAdminPanel(session) {
-    getClient(function (sb) {
-      var panel = document.getElementById('gss-pr-panel');
-      if (!panel) {
-        panel = document.createElement('div');
-        panel.id = 'gss-pr-panel';
-        panel.className = 'hidden';
-        var header = document.querySelector('header');
-        if (header && header.parentNode) {
-          header.parentNode.insertBefore(panel, header.nextSibling);
-        } else {
-          document.body.insertBefore(panel, document.body.firstChild);
-        }
-      }
+  function initRequestsPanel() {
+    var isSaPage = location.pathname.indexOf('super-admin-dashboard') !== -1;
+    var isAdPage = location.pathname.indexOf('admin-dashboard') !== -1;
+    if (!isSaPage && !isAdPage) return;
 
-      if (!document.getElementById('gss-pr-modal')) {
-        var m = document.createElement('div');
-        m.id = 'gss-pr-modal';
-        m.innerHTML = '<div class="gss-fp-card" id="gss-pr-card"></div>';
-        document.body.appendChild(m);
-      }
+    var user = isSaPage ? readJsonLS('currentSuperAdmin') : readJsonLS('currentAdmin');
+    if (!user) return;
+    var role = isSaPage ? 'super_admin' : 'admin';
+    var myGid = String(user.super_admin_g_id || user.admin_g_id || user.user_name || '').trim();
+    var myName = String(user.super_admin_name || user.admin_name || user.user_name || 'Admin');
+    var myDept = String(user.department || (isSaPage ? 'General' : 'Training'));
+    var amGeneral = isGeneralAdmin(role, myDept);
 
-      async function load() {
-        try {
-          var res = await sb
-            .from('password_reset_requests')
-            .select('*')
-            .eq('status', 'pending')
-            .order('created_at', { ascending: false })
-            .limit(50);
-          if (res.error) {
-            panel.classList.add('hidden');
-            return;
-          }
-          var myGidLow = session.gid.trim().toLowerCase();
-          var myDeptLow = session.department.trim().toLowerCase();
-          var list = (res.data || []).filter(function (req) {
+    var container = el('div', { id: 'gss-pw-reset-panel' });
+    var anchor = document.querySelector('main') || document.body;
+    if (anchor.firstChild) anchor.insertBefore(container, anchor.firstChild);
+    else anchor.appendChild(container);
+
+    function openResetDialog(req, refreshFn) {
+      var dlg = el('div', {
+        style: { position: 'fixed', inset: '0', background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: '99995', padding: '16px', fontFamily: 'system-ui, -apple-system, sans-serif' },
+      });
+      var box = el('div', {
+        style: { width: '100%', maxWidth: '420px', borderRadius: '20px', padding: '24px', background: '#0f172a', color: '#fff', border: '1px solid rgba(255,255,255,0.18)', boxShadow: '0 20px 50px rgba(0,0,0,0.5)' },
+      });
+      var pwIn = el('input', {
+        type: 'text', value: genTempPassword(),
+        style: { flex: '1', padding: '9px 12px', borderRadius: '10px', border: '1px solid rgba(255,255,255,0.25)', background: 'rgba(255,255,255,0.08)', color: '#fff', fontFamily: 'ui-monospace, SFMono-Regular, monospace', fontSize: '13px' },
+      });
+      box.appendChild(el('h3', { text: 'Reset User Password', style: { margin: '0 0 6px', fontSize: '18px' } }));
+      box.appendChild(el('p', { text: (req.user_name || req.user_gid) + ' (' + req.user_gid + ') • Contact: ' + (req.contact || '-'), style: { margin: '0 0 14px', fontSize: '12px', color: 'rgba(255,255,255,0.75)' } }));
+      box.appendChild(el('div', { style: { display: 'flex', gap: '8px', marginBottom: '16px' } }, [
+        pwIn,
+        el('button', { type: 'button', text: 'New', style: { padding: '9px 12px', borderRadius: '10px', border: '1px solid rgba(255,255,255,0.2)', background: 'rgba(255,255,255,0.1)', color: '#fff', fontSize: '12px', fontWeight: '600', cursor: 'pointer' }, onClick: function () { pwIn.value = genTempPassword(); } }),
+      ]));
+      box.appendChild(el('div', { style: { display: 'flex', justifyContent: 'flex-end', gap: '8px' } }, [
+        el('button', { type: 'button', text: 'Cancel', style: { padding: '9px 14px', borderRadius: '10px', border: 'none', background: 'rgba(255,255,255,0.14)', color: '#fff', fontSize: '12px', fontWeight: '600', cursor: 'pointer' }, onClick: function () { dlg.remove(); } }),
+        el('button', {
+          type: 'button', text: 'Update Password',
+          style: { padding: '9px 16px', borderRadius: '10px', border: 'none', background: '#059669', color: '#fff', fontSize: '12px', fontWeight: '600', cursor: 'pointer' },
+          onClick: function () {
+            var pwd = pwIn.value.trim();
+            if (pwd.length < 8) { showToast('New password must be at least 8 characters.', 'error'); return; }
+            findAccount(req.user_gid).then(function (found) {
+              if (!found) throw new Error('Account not found.');
+              var path = found.meta.table + '?' + encodeURIComponent(found.meta.idCol) + '=eq.' + encodeURIComponent(found.row[found.meta.idCol]);
+              return sbFetch(path, { method: 'PATCH', body: { password: pwd, confirm_password: pwd } });
+            }).then(function () {
+              return sbFetch('password_reset_requests?id=eq.' + encodeURIComponent(req.id), {
+                method: 'PATCH',
+                body: { status: 'resolved', resolved_by: myGid, resolved_by_name: myName, resolved_at: new Date().toISOString() },
+              });
+            }).then(function () {
+              var msg = 'GSS LMS Password Reset\nG ID: ' + req.user_gid + '\nNew Password: ' + pwd + '\n\nකරුණාකර මෙම මුරපදයෙන් Login වී Settings හරහා මුරපදය වෙනස් කරගන්න.';
+              if (navigator.clipboard) navigator.clipboard.writeText(msg).catch(function () {});
+              showToast('Password updated & copied to clipboard!', 'success');
+              dlg.remove();
+              refreshFn();
+            }).catch(function (err) { showToast(err.message || 'Failed to update password.', 'error'); });
+          },
+        }),
+      ]));
+      dlg.appendChild(box);
+      document.body.appendChild(dlg);
+    }
+
+    function load() {
+      sbFetch('password_reset_requests?select=*&status=eq.pending&order=created_at.desc&limit=50')
+        .then(function (all) {
+          var myGidLow = myGid.toLowerCase(), myDeptLow = myDept.trim().toLowerCase();
+          var scoped = (all || []).filter(function (req) {
             var rRole = String(req.user_role || '').toLowerCase();
             var rDept = String(req.department || '').trim().toLowerCase();
             var tAdm = String(req.target_admin_gid || '').trim().toLowerCase();
-            if (session.isGeneral) return true;
-            if (session.role === 'super_admin') {
-              if (rRole === 'super_admin') return false;
-              return rDept === myDeptLow || (!rDept && rRole === 'qat');
-            }
-            if (session.role === 'admin') {
-              if (rRole !== 'qat') return false;
-              return tAdm ? tAdm === myGidLow : rDept === myDeptLow;
-            }
+            if (amGeneral) return true;
+            if (role === 'super_admin') return rRole !== 'super_admin' && (rDept === myDeptLow || (!rDept && rRole === 'qat'));
+            if (role === 'admin') return rRole === 'qat' && (tAdm ? tAdm === myGidLow : rDept === myDeptLow);
             return false;
           });
-
-          if (!list.length) {
-            panel.classList.add('hidden');
-            panel.innerHTML = '';
-            return;
-          }
-          panel.classList.remove('hidden');
-          panel.innerHTML =
-            '<div class="gss-pr-head">' +
-            '<div><h3>🔑 Password Reset Requests (' + list.length + ')</h3>' +
-            '<p>Contact අංකයෙන් තහවුරු කර නව මුරපදයක් ලබා දෙන්න.</p></div>' +
-            '<span class="gss-pr-badge">' + list.length + ' Pending</span></div>' +
-            list.map(function (req, idx) {
-              return (
-                '<div class="gss-pr-item">' +
-                '<div class="gss-pr-meta">' +
-                '<div><span class="gss-pr-role">' + esc(roleLabel(req.user_role)) + '</span>' +
-                '<strong>' + esc(req.user_name || req.user_gid) + '</strong> (' + esc(req.user_gid) + ')</div>' +
-                '<div>Contact: <strong>' + esc(req.contact || '-') + '</strong>' +
-                (req.department ? ' • ' + esc(req.department) : '') +
-                (req.note ? ' • Note: ' + esc(req.note) : '') + '</div></div>' +
-                '<div class="gss-pr-btns">' +
-                '<button class="gss-pr-btn gss-pr-btn-reset" data-act="reset" data-i="' + idx + '">Reset Password</button>' +
-                '<button class="gss-pr-btn gss-pr-btn-reject" data-act="reject" data-i="' + idx + '">Reject</button>' +
-                '</div></div>'
-              );
-            }).join('');
-
-          panel.querySelectorAll('button[data-act]').forEach(function (b) {
-            b.onclick = function () {
-              var req = list[Number(b.getAttribute('data-i'))];
-              if (!req) return;
-              if (b.getAttribute('data-act') === 'reset') openResetModal(req);
-              else rejectReq(req);
-            };
+          while (container.firstChild) container.removeChild(container.firstChild);
+          if (scoped.length === 0) return;
+          var section = el('section', { style: { background: '#fffbeb', border: '2px solid #fcd34d', borderRadius: '16px', padding: '20px', marginBottom: '24px', fontFamily: 'system-ui, -apple-system, sans-serif' } });
+          section.appendChild(el('div', { style: { marginBottom: '12px' } }, [
+            el('h2', { text: 'Password Reset Requests (' + scoped.length + ')', style: { margin: '0', fontSize: '17px', fontWeight: '700', color: '#78350f' } }),
+            el('p', { text: 'Contact අංකයෙන් තහවුරු කර නව මුරපදයක් ලබා දෙන්න.', style: { margin: '4px 0 0', fontSize: '12px', color: '#92400e' } }),
+          ]));
+          scoped.forEach(function (req) {
+            section.appendChild(el('div', {
+              style: { background: '#fff', border: '1px solid #fde68a', borderRadius: '12px', padding: '12px 14px', marginBottom: '8px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '10px' },
+            }, [
+              el('div', { style: { fontSize: '12px', color: '#44403c' } }, [
+                el('div', { text: (req.user_name || req.user_gid) + ' (' + req.user_gid + ') • ' + (req.department || ''), style: { fontWeight: '700', fontSize: '13px', color: '#1c1917' } }),
+                el('div', { text: 'Contact: ' + (req.contact || '-') + (req.note ? ' • Note: ' + req.note : '') }),
+              ]),
+              el('div', { style: { display: 'flex', gap: '8px' } }, [
+                el('button', { type: 'button', text: 'Reset Password', style: { padding: '7px 14px', borderRadius: '10px', border: 'none', background: '#059669', color: '#fff', fontSize: '12px', fontWeight: '600', cursor: 'pointer' }, onClick: function () { openResetDialog(req, load); } }),
+                el('button', { type: 'button', text: 'Reject', style: { padding: '7px 12px', borderRadius: '10px', border: '1px solid #fecdd3', background: '#fff1f2', color: '#be123c', fontSize: '12px', fontWeight: '600', cursor: 'pointer' }, onClick: function () {
+                  sbFetch('password_reset_requests?id=eq.' + encodeURIComponent(req.id), {
+                    method: 'PATCH', body: { status: 'rejected', resolved_by: myGid, resolved_by_name: myName, resolved_at: new Date().toISOString() },
+                  }).then(function () { showToast('Request rejected.', 'info'); load(); }).catch(function () {});
+                } }),
+              ]),
+            ]));
           });
-        } catch (e) {}
-      }
-
-      async function rejectReq(req) {
-        await sb
-          .from('password_reset_requests')
-          .update({
-            status: 'rejected',
-            resolved_by: session.gid,
-            resolved_by_name: session.name,
-            resolved_at: new Date().toISOString(),
-          })
-          .eq('id', req.id);
-        toast('Request rejected: ' + req.user_gid);
-        load();
-      }
-
-      function openResetModal(req) {
-        var modal = document.getElementById('gss-pr-modal');
-        var card = document.getElementById('gss-pr-card');
-        var pwd = genTempPw();
-        card.innerHTML =
-          '<button type="button" class="gss-fp-close" id="gss-pr-close">&times;</button>' +
-          '<h3 class="gss-fp-title">Reset User Password</h3>' +
-          '<p class="gss-fp-sub">' + esc(req.user_name || req.user_gid) + ' (' + esc(req.user_gid) + ') • Contact: ' + esc(req.contact || '-') + '</p>' +
-          '<div class="gss-pr-warn">Reset කිරීමට පෙර Contact අංකය හරහා අනන්‍යතාවය තහවුරු කරගන්න.</div>' +
-          '<form id="gss-pr-form">' +
-          '<div class="gss-fp-field"><label>New Temporary Password</label>' +
-          '<div class="gss-fp-row-flex">' +
-          '<input type="text" id="gss-pr-pw" value="' + esc(pwd) + '" minlength="8" required style="font-family:monospace">' +
-          '<button type="button" class="gss-fp-submit ghost" id="gss-pr-gen" style="width:auto;padding:0 12px">New</button>' +
-          '</div></div>' +
-          '<button type="submit" class="gss-fp-submit green" id="gss-pr-save">Update Password</button>' +
-          '</form>';
-        modal.classList.add('open');
-
-        document.getElementById('gss-pr-close').onclick = function () { modal.classList.remove('open'); };
-        document.getElementById('gss-pr-gen').onclick = function () {
-          document.getElementById('gss-pr-pw').value = genTempPw();
-        };
-        document.getElementById('gss-pr-form').onsubmit = async function (e) {
-          e.preventDefault();
-          var newPw = document.getElementById('gss-pr-pw').value.trim();
-          if (newPw.length < 8) return toast('Password must be at least 8 characters.', true);
-          var btn = document.getElementById('gss-pr-save');
-          btn.disabled = true;
-          btn.textContent = 'Updating...';
-
-          var candidates = [
-            { role: 'qat', table: 'qats', col: 'qat_g_id' },
-            { role: 'admin', table: 'admins', col: 'admin_g_id' },
-            { role: 'super_admin', table: 'super_admin', col: 'super_admin_g_id' },
-          ];
-          var ordered = candidates.sort(function (a, b) {
-            return a.role === String(req.user_role || '').toLowerCase() ? -1 : b.role === String(req.user_role || '').toLowerCase() ? 1 : 0;
-          });
-          var updated = false;
-          for (var i = 0; i < ordered.length; i++) {
-            var c = ordered[i];
-            var u = await sb.from(c.table).update({ password: newPw, confirm_password: newPw }).ilike(c.col, likeEsc(req.user_gid)).select(c.col);
-            if (!u.error && u.data && u.data.length) {
-              updated = true;
-              break;
-            }
-          }
-          if (!updated) {
-            toast('Account not found for G ID: ' + req.user_gid, true);
-            btn.disabled = false;
-            btn.textContent = 'Update Password';
-            return;
-          }
-
-          await sb
-            .from('password_reset_requests')
-            .update({
-              status: 'resolved',
-              resolved_by: session.gid,
-              resolved_by_name: session.name,
-              resolved_at: new Date().toISOString(),
-            })
-            .eq('id', req.id);
-
-          var shareMsg =
-            'GSS LMS Password Reset\nG ID: ' + req.user_gid +
-            '\nNew Password: ' + newPw +
-            '\n\nකරුණාකර මෙම මුරපදයෙන් Login වී Settings හරහා ඔබගේ මුරපදය වෙනස් කරගන්න.';
-
-          card.innerHTML =
-            '<button type="button" class="gss-fp-close" id="gss-pr-close2">&times;</button>' +
-            '<h3 class="gss-fp-title" style="color:#6ee7b7">Password Updated!</h3>' +
-            '<p class="gss-fp-sub">මෙම විස්තර පරිශීලකයාගේ Contact අංකයට (' + esc(req.contact || '-') + ') යවන්න.</p>' +
-            '<div class="gss-fp-ok" style="font-family:monospace">G ID: ' + esc(req.user_gid) + '<br>Password: ' + esc(newPw) + '</div>' +
-            '<div class="gss-fp-row-flex">' +
-            '<button type="button" class="gss-fp-submit" id="gss-pr-copy">Copy Details</button>' +
-            '<button type="button" class="gss-fp-submit ghost" id="gss-pr-done">Done</button>' +
-            '</div>';
-          document.getElementById('gss-pr-close2').onclick = function () { modal.classList.remove('open'); };
-          document.getElementById('gss-pr-done').onclick = function () { modal.classList.remove('open'); };
-          document.getElementById('gss-pr-copy').onclick = function () {
-            navigator.clipboard.writeText(shareMsg).then(function () {
-              toast('Copied! Send it to the user.');
-            });
-          };
-          load();
-        };
-      }
-
-      load();
-      setInterval(load, 15000);
-      sb.channel('gss-pw-resets-' + session.gid)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'password_reset_requests' }, load)
-        .subscribe();
-    });
-  }
-
-  function init() {
-    injectStyles();
-    if (document.getElementById('login-modal')) {
-      patchLoginModal();
-      new MutationObserver(patchLoginModal).observe(document.body, { childList: true, subtree: true });
+          container.appendChild(section);
+        }).catch(function () {});
     }
-    var session = getSession();
-    if (session) {
-      startAdminPanel(session);
-    }
+
+    load();
+    setInterval(load, 15000);
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
-  } else {
-    init();
-  }
+  function boot() { patchLoginModal(); initRequestsPanel(); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
 })();
