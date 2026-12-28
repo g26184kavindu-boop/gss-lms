@@ -1,15 +1,17 @@
-/* GSS LMS Auto Translator (lms-lang.js v1)
- * Default: 100% Pure English (automatically cleans mixed Sinhala text on HTML pages)
+/* GSS LMS Auto Translator (lms-lang.js v2)
+ * Default: 100% Pure English (auto-cleans mixed Sinhala text & tooltips on HTML pages)
  * Toggle: Click "සිංහල" in sidebar -> Sinhala | Click "English" -> Pure English
- * Add before </body> on every HTML page: <script src="lms-lang.js?v=1"></script>
+ * Replace lms-lang.js in GitHub and update script tag to: <script src="lms-lang.js?v=2"></script>
  */
 (function () {
-  if (window.__GSS_LMS_LANG_INIT__) return;
+  if (window.__GSS_LMS_LANG_V2__) return;
+  window.__GSS_LMS_LANG_V2__ = true;
   window.__GSS_LMS_LANG_INIT__ = true;
 
   var STORAGE_KEY = "lms_lang";
   var TRANSLATED_ATTRS = ["placeholder", "title", "aria-label"];
   var SKIP_TAGS = { SCRIPT: 1, STYLE: 1, CODE: 1, PRE: 1, TEXTAREA: 1, SVG: 1, PATH: 1 };
+  var INLINE_BLOCK_TAGS = { SPAN: 1, P: 1, DIV: 1, H1: 1, H2: 1, H3: 1, H4: 1, LABEL: 1, TD: 1, TH: 1, LI: 1 };
   var TOGGLE_SELECTOR = 'a[href="#language"], [data-lang-toggle], #lang-toggle, #language-toggle, #language';
   var SINHALA_RE = /[\u0D80-\u0DFF]/;
 
@@ -70,6 +72,7 @@
     "Just now": "දැන්ම",
     "Online Since": "Online සිටින වේලාව",
     "Realtime: appears immediately on login, clears on logout": "සජීවී: login වූ ගමන් පෙනේ, logout වූ ගමන් අයින් වේ",
+    "No users are currently online.": "දැනට Online සිටින පරිශීලකයින් කිසිවෙකු නොමැත.",
     "No active trainers or QATs online right now.": "දැනට Online පුහුණුකරුවන් හෝ QATs නොමැත.",
     "No active members online right now.": "දැනට කිසිවෙකු online නොමැත.",
     "No QATs, Department Heads, or General Admin are online right now.": "දැනට Online සිටින QATs හෝ Department Heads / General Admin කිසිවෙකු නොමැත.",
@@ -151,6 +154,14 @@
     "Course Completed / Attempted": "පාඨමාලාව දැනටමත් අවසන් කර ඇත",
     "📖 Review Video / PDF (No Quiz)": "📖 Video / PDF නැවත බලන්න (Quiz නොමැතිව)",
     "No video or PDF document is attached for reviewing this course.": "මෙම පාඨමාලාවට Review කිරීමට Video හෝ PDF ලේඛනයක් අමුණා නැත.",
+    "Forward skipping is not allowed": "Forward Skip කිරීම තහනම්ය",
+    "Forward skipping is disabled": "Forward Skip කිරීම තහනම්ය",
+    "Skipping is not allowed": "Skip කිරීම තහනම්ය",
+    "Opening in a new tab is not allowed": "නව Tab එකකින් විවෘත කිරීම තහනම්ය",
+    "Speed / Settings disabled": "Speed / Settings අවහිර කර ඇත",
+    "Changing playback speed is not allowed.": "Playback Speed වෙනස් කිරීම තහනම්ය.",
+    "⚠️ Skipping the video is disabled! Keyboard arrow keys and seekbar are blocked.": "⚠️ වීඩියෝව Skip කිරීම තහනම්! Keyboard arrow keys සහ Seekbar අවහිර කර ඇත.",
+    "▶ Press Play to watch the video (Forward skipping is disabled)...": "▶ වීඩියෝව නැරඹීමට Play බොත්තම ඔබන්න (Forward Skip කිරීම තහනම්ය)...",
     'The "Next" button unlocks once you finish watching the entire video. Forward skipping is disabled.': 'වීඩියෝව සම්පූර්ණයෙන්ම නරඹා අවසන් වූ පසු "Next" බොත්තම සක්‍රිය වේ. Forward Skip කිරීම තහනම්ය.',
     '✓ Video complete! Click "Next" to continue.': '✓ වීඩියෝව සම්පූර්ණයි! "Next" ඔබා ඉදිරියට යන්න.',
     "Watching video...": "වීඩියෝව නරඹන්න...",
@@ -196,6 +207,8 @@
     "I Saved Them": "මම සුරැකුවා",
     "One-Time Recovery Code": "එක් වරක් භාවිත කරන Recovery Code",
     "Verify Recovery Code": "Recovery Code තහවුරු කරන්න",
+    "If you forget your password, use one of these 6 single-use codes via Login → Forgot Password? to reset it yourself without contacting the Developer.": "Password අමතක වුවහොත් Developer ව සම්බන්ධ නොකර, Login → Forgot Password? හරහා තනියම reset කරගැනීමට මෙම one-time codes 6ක් භාවිත කළ හැක.",
+    "These codes will not be shown again! Please copy or download them now and keep them in a safe private place. Each code can only be used once.": "මේ codes නැවත පෙන්වන්නේ නැත! කරුණාකර දැන්ම Copy හෝ Download කර ආරක්ෂිත පෞද්ගලික ස්ථානයක සුරකින්න. එක් code එකක් භාවිත කළ හැක්කේ එක් වරක් පමණි.",
     "Select Trainer to Approve Account": "ගිණුම තහවුරු කළ යුතු පුහුණුකරු තෝරන්න",
     "-- Select Your Trainer --": "-- පුහුණුකරු තෝරන්න --",
     "Your account will become active once approved by your selected Trainer.": "ඔබ තෝරන ලද පුහුණුකරු විසින් තහවුරු කළ පසු ඔබගේ ගිණුම සක්‍රීය වේ.",
@@ -209,6 +222,24 @@
 
   // Legacy mixed Sinhala/English HTML strings -> Clean Pure English
   var MIXED_TO_EN = {
+    // From your screenshots
+    "දැනට Online සිටින පරිශීලකයින් කිසිවෙකු නොමැත.": "No users are currently online.",
+    "Pause timestamp එකේදී video එක නතර වී ප්‍රශ්න අසයි.": "The video will pause at each configured timestamp and display the questions.",
+    "ප්‍රශ්නයට අදාළව පින්තූර (Images) එක් කළ හැක.": "You can optionally attach an image to each question.",
+    "▶ වීඩියෝව නැරඹීමට Play බොත්තම ඔබන්න (Forward Skip කිරීම තහනම්ය)...": "▶ Press Play to watch the video (Forward skipping is disabled)...",
+    "වීඩියෝව නැරඹීමට Play බොත්තම ඔබන්න (Forward Skip කිරීම තහනම්ය)...": "Press Play to watch the video (Forward skipping is disabled)...",
+    "⚠️ වීඩියෝව Skip කිරීම තහනම්! Keyboard arrow keys සහ Seekbar අවහිර කර ඇත.": "⚠️ Skipping the video is disabled! Keyboard arrow keys and seekbar are blocked.",
+    "වීඩියෝව Skip කිරීම තහනම්! Keyboard arrow keys සහ Seekbar අවහිර කර ඇත.": "Skipping the video is disabled! Keyboard arrow keys and seekbar are blocked.",
+    "Forward Skip කිරීම තහනම්ය": "Forward skipping is not allowed",
+    "Skip කිරීම තහනම්ය": "Skipping is not allowed",
+    "නව Tab එකකින් විවෘත කිරීම තහනම්ය": "Opening in a new tab is not allowed",
+    "නව Tab එකකින් විවෘත කිරීම තහනම්ය.": "Opening in a new tab is not allowed.",
+    "Speed / Settings අවහිර කර ඇත": "Speed / Settings disabled",
+    "Playback Speed වෙනස් කිරීම තහනම්ය.": "Changing playback speed is not allowed.",
+    "Password අමතක වුවහොත් Developer ව සම්බන්ධ නොකර, Login → Forgot Password? හරහා තනියම reset කරගැනීමට මෙම one-time codes 6ක් භාවිත කළ හැක.": "If you forget your password, use one of these 6 single-use codes via Login → Forgot Password? to reset it yourself without contacting the Developer.",
+    "මේ codes නැවත පෙන්වන්නේ නැත! කරුණාකර දැන්ම Copy හෝ Download කර ආරක්ෂිත පෞද්ගලික ස්ථානයක සුරකින්න. එක් code එකක් භාවිත කළ හැක්කේ එක් වරක් පමණි.": "These codes will not be shown again! Please copy or download them now and keep them in a safe private place. Each code can only be used once.",
+
+    // Other standalone HTML pages
     "Realtime: login වූ ගමන් පෙනේ, logout වූ ගමන් අයින් වේ": "Realtime: appears immediately on login, clears on logout",
     "Course Retake Audit Log (විශේෂ අවසර වාර්තාව)": "Course Retake Audit Log",
     "දැන් කිසිවෙකු online නෑ (No active members online)": "No active trainers or QATs online right now.",
@@ -230,8 +261,37 @@
     "අසමත් වී ඇත (Failed)": "Failed",
     "Trainer විසින් ඔබගේ ගිණුම් ඉල්ලීම ප්‍රතික්ෂේප කර හෝ ඉවත් කර ඇත. (Your registration request was declined by the Trainer.)": "Your registration request was declined or removed by the Trainer.",
     "Trainer විසින් ඔබගේ ගිණුම් ඉල්ලීම ප්‍රතික්ෂේප කර ඇත. (Your registration request was declined.)": "Your registration request was declined by the Trainer.",
-    "Password වෙනස් කිරීමට අවශ්‍ය නම් පමණක් මෙතනට ඇතුල් කරන්න.": "Enter only if you want to change the password."
+    "Password වෙනස් කිරීමට අවශ්‍ය නම් පමණක් මෙතනට ඇතුල් කරන්න.": "Enter only if you want to change the password.",
+    "Pause Point 1, 2, 3 හරියටම pause / resume / rewind වීමට YouTube (Unlisted) හෝ Direct MP4 link එකක් භාවිතා කරන්න.": "Use a YouTube (Unlisted) or direct MP4 link for exact pause, resume, and rewind at Pause Points 1, 2, and 3.",
+    "වීඩියෝව සම්පූර්ණයෙන්ම නරඹා අවසන් කළ යුතුය.": "Please finish watching the entire video first.",
+    "වීඩියෝවක් අමුණා නැත.": "No video attached.",
+    "PDF ලේඛනයක් අමුණා නැත.": "No PDF document attached.",
+    "මෙම පාඨමාලාවට Quiz ප්‍රශ්න නැත.": "No quiz questions for this course.",
+    "සියලු ප්‍රශ්න වලට පිළිතුරු සපයා නියමිත කාලය තුළ Submit කරන්න.": "Answer all questions and submit within the time limit.",
+    "මෙම පාඨමාලාවට අදාළ ලේඛනය (PDF) කියවන්න:": "Read the course document (PDF):",
+    "ප්‍රතිඵලය සාර්ථකව පද්ධතියේ සටහන් විය.": "Your result has been recorded successfully.",
+    "මෙම පාඨමාලාව නැවත හැදෑරීම සඳහා ඔබගේ Trainer හෝ Department Head ගේ අවසරය ලබාගන්න.": "Request permission from your Trainer or Department Head to retake this course.",
+    "කරුණාකර පිළිතුරක් තෝරන්න.": "Please select an answer.",
+    "✓ නිවැරදියි! වීඩියෝව සම්පූර්ණයි.": "✓ Correct! Video complete.",
+    "✓ නිවැරදියි! වීඩියෝව ඉදිරියට ධාවනය වේ.": "✓ Correct! Continuing the video.",
+    "✗ වැරදියි! වීඩියෝව නැවත මුල සිට අවධානයෙන් නරඹන්න.": "✗ Incorrect! Please watch the video carefully again from the beginning.",
+    "✗ වැරදියි! 1 වෙනි Checkpoint එකෙන් පසු කොටස නැවත අවධානයෙන් නරඹන්න.": "✗ Incorrect! Please watch the section after Checkpoint 1 carefully again."
   };
+
+  // Safe inline fragment fallbacks (handles <b>Play</b>, <b>Forward Skip</b>, etc.)
+  var MIXED_NODE_FRAGMENTS = [
+    ["▶ වීඩියෝව නැරඹීමට", "▶ Press"],
+    ["වීඩියෝව නැරඹීමට", "Press"],
+    ["බොත්තම ඔබන්න (", "to watch ("],
+    ["කිරීම තහනම්ය)...", "is disabled)..."],
+    ["කිරීම තහනම්!", "is disabled!"],
+    ["කිරීම තහනම්ය.", "is not allowed."],
+    ["කිරීම තහනම්ය", "is not allowed"],
+    ["⚠️ වීඩියෝව", "⚠️ Video"],
+    ["වීඩියෝව", "Video"],
+    ["සහ", "and"],
+    ["අවහිර කර ඇත.", "are blocked."]
+  ];
 
   var SI_TO_EN = Object.create(null);
   Object.keys(MIXED_TO_EN).forEach(function (k) { SI_TO_EN[norm(k)] = MIXED_TO_EN[k]; });
@@ -266,6 +326,7 @@
 
   var origText = typeof WeakMap !== "undefined" ? new WeakMap() : null;
   var origAttr = typeof WeakMap !== "undefined" ? new WeakMap() : null;
+  var origInline = typeof WeakMap !== "undefined" ? new WeakMap() : null;
   var applying = false;
 
   function getLang() {
@@ -297,6 +358,10 @@
     return false;
   }
 
+  function hasInteractiveChildren(el) {
+    return Boolean(el.querySelector && el.querySelector("input,button,select,textarea,a,svg,img,iframe,video"));
+  }
+
   function toEnglish(input) {
     var lead = (input.match(/^\s*/) || [""])[0];
     var trail = (input.match(/\s*$/) || [""])[0];
@@ -307,6 +372,14 @@
       var r = MIXED_TO_EN_PATTERNS[i];
       if (r[0].test(core)) return lead + core.replace(r[0], r[1]) + trail;
     }
+    var replaced = core;
+    for (var j = 0; j < MIXED_NODE_FRAGMENTS.length; j++) {
+      var pair = MIXED_NODE_FRAGMENTS[j];
+      if (replaced.indexOf(pair[0]) !== -1) {
+        replaced = replaced.split(pair[0]).join(pair[1]);
+      }
+    }
+    if (replaced !== core) return lead + replaced + trail;
     return input;
   }
 
@@ -322,6 +395,30 @@
       if (m) return lead + SI_PATTERNS[i][1].apply(null, m.slice(1)) + trail;
     }
     return input;
+  }
+
+  // Translate whole inline containers containing <b>/<strong> split text nodes cleanly
+  function tryInlineContainer(el) {
+    if (!el || el.nodeType !== 1 || !INLINE_BLOCK_TAGS[el.tagName]) return false;
+    if (!el.children || el.children.length === 0 || hasInteractiveChildren(el)) return false;
+
+    if (origInline && origInline.has(el)) {
+      var saved = origInline.get(el);
+      var out = currentLang === "si" ? saved.si : saved.en;
+      if (el.textContent !== out) el.textContent = out;
+      return true;
+    }
+
+    var full = norm(el.textContent || "");
+    if (!full) return false;
+    var enMatch = SI_TO_EN[full];
+    var siMatch = NORM_EN_TO_SI[enMatch || full];
+    if (enMatch && siMatch) {
+      if (origInline) origInline.set(el, { en: enMatch, si: siMatch });
+      el.textContent = currentLang === "si" ? siMatch : enMatch;
+      return true;
+    }
+    return false;
   }
 
   function applyText(node) {
@@ -363,11 +460,16 @@
     if (root.nodeType === 3) { applyText(root); return; }
     if (root.nodeType !== 1 || shouldSkip(root)) return;
     applyAttrs(root);
+    if (tryInlineContainer(root)) return;
     var w = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
     var n = w.nextNode();
     while (n) {
-      if (n.nodeType === 3) applyText(n);
-      else if (n.nodeType === 1) applyAttrs(n);
+      if (n.nodeType === 1) {
+        applyAttrs(n);
+        tryInlineContainer(n);
+      } else if (n.nodeType === 3) {
+        applyText(n);
+      }
       n = w.nextNode();
     }
   }
@@ -395,6 +497,13 @@
     e.preventDefault();
     e.stopImmediatePropagation();
     setLang(currentLang === "si" ? "en" : "si");
+  }, true);
+
+  document.addEventListener("pointerenter", function (e) {
+    if (e.target && e.target.nodeType === 1 && e.target.hasAttribute && e.target.hasAttribute("title")) {
+      applying = true;
+      try { applyAttrs(e.target); } finally { applying = false; }
+    }
   }, true);
 
   function start() {
