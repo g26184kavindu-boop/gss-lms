@@ -45,18 +45,23 @@
       const db = window.LMS.db;
       const since = Number(sessionStorage.getItem('lms_online_since')) || Date.now();
       sessionStorage.setItem('lms_online_since', String(since));
+      const showOnline = !(s.user && s.user.show_online_status === false);
       presenceMeta = { role: s.role, gid: s.gid, name: s.name, department: s.user?.department || 'Training', since };
-      await sendDbPresencePing(s, true);
-      if (!(s.user && s.user.show_online_status === false)) {
+      if (showOnline) {
+        await sendDbPresencePing(s, true);
         presenceCh = db.channel('lms-online', { config: { presence: { key: `${s.role}_${s.gid}` } } });
         presenceCh.subscribe(async st => { if (st === 'SUBSCRIBED') await presenceCh.track(presenceMeta); });
+      } else {
+        await sendDbPresencePing(s, false);
       }
       controlCh = db.channel('lms-control');
       controlCh.on('broadcast', { event: 'kick' }, msg => {
         if (msg && msg.payload && msg.payload.gid === s.gid) { alert('ඔබේ account එක disable / delete කර ඇත. නැවත login වෙන්න.'); logout(); }
-      }).subscribe(async st => { if (st === 'SUBSCRIBED') await controlCh.send({ type: 'broadcast', event: 'user_online', payload: presenceMeta }); });
+      }).subscribe(async st => { if (st === 'SUBSCRIBED' && showOnline) await controlCh.send({ type: 'broadcast', event: 'user_online', payload: presenceMeta }); });
       if (heartbeatTimer) clearInterval(heartbeatTimer);
-      heartbeatTimer = setInterval(() => sendDbPresencePing(s, true), 25000);
+      if (showOnline) {
+        heartbeatTimer = setInterval(() => sendDbPresencePing(s, true), 25000);
+      }
       window.addEventListener('pagehide', () => {
         try {
           if (controlCh) controlCh.send({ type: 'broadcast', event: 'user_offline', payload: { gid: s.gid, role: s.role } });
@@ -77,8 +82,26 @@
   }
   async function kick(gid) {
     if (!window.supabase || !gid) return;
-    const db = window.LMS.db, ch = controlCh || db.channel('lms-control');
-    try { await ch.send({ type: 'broadcast', event: 'kick', payload: { gid } }); await db.from('user_presence').delete().eq('gid', gid); } catch (e) { console.warn('kick:', e); }
+    const db = window.LMS.db;
+    try {
+      if (controlCh) {
+        await controlCh.send({ type: 'broadcast', event: 'kick', payload: { gid } });
+      } else {
+        const tmp = db.channel('lms-control');
+        await new Promise((resolve) => {
+          const done = setTimeout(resolve, 1500);
+          tmp.subscribe(async st => {
+            if (st === 'SUBSCRIBED') {
+              clearTimeout(done);
+              try { await tmp.send({ type: 'broadcast', event: 'kick', payload: { gid } }); } catch (e) {}
+              try { await db.removeChannel(tmp); } catch (e) {}
+              resolve();
+            }
+          });
+        });
+      }
+      await db.from('user_presence').delete().eq('gid', gid);
+    } catch (e) { console.warn('kick:', e); }
   }
   function logout() {
     Promise.race([stopPresence(), new Promise(r => setTimeout(r, 800))]).then(() => {
