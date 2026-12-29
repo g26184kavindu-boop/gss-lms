@@ -227,18 +227,28 @@
     }
 
     async function deleteCourse(courseId, index, deleteBtn) {
-        if (!confirm('Are you sure you want to delete this course from the system?')) return;
-        deleteBtn.disabled = true; deleteBtn.innerText = '...';
-        try {
-            const { error } = await supabaseClient.from('courses').delete().eq('id', courseId);
-            if (error) throw error;
-            alert('Course deleted successfully!');
-            fetchCourses(LMS.getSession());
-        } catch (err) {
-            alert('Error deleting: ' + err.message);
-            deleteBtn.disabled = false; deleteBtn.innerText = 'Delete';
-        }
-    }
+      if (!confirm('Are you sure you want to delete this course from the system?')) return;
+      deleteBtn.disabled = true; deleteBtn.innerText = '...';
+      try {
+          const courseObj = courses.find(c => String(c.id) === String(courseId));
+          const rawVid = String(courseObj?.drive_file_id || courseObj?.video_url || '');
+          const driveMatch = rawVid.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/) || rawVid.match(/id=([a-zA-Z0-9_-]+)/);
+          const driveId = courseObj?.drive_file_id || (driveMatch ? driveMatch[1] : '');
+
+          const { error } = await supabaseClient.from('courses').delete().eq('id', courseId);
+          if (error) throw error;
+
+          if (driveId && window.LMS && typeof LMS.deleteVideo === 'function') {
+              try { await LMS.deleteVideo(driveId); } catch (e) { console.warn('Drive video delete skipped/failed:', e.message); }
+          }
+
+          alert('Course deleted successfully!');
+          fetchCourses(LMS.getSession());
+      } catch (err) {
+          alert('Error deleting: ' + err.message);
+          deleteBtn.disabled = false; deleteBtn.innerText = 'Delete';
+      }
+  }
 </script>
     <script src="lms-lang.js?v=4"></script>
 </body>
