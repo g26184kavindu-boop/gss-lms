@@ -335,7 +335,9 @@
       } else if (btn.textContent !== label) {
         btn.textContent = label;
       }
-      if (btn.setAttribute) btn.setAttribute('title', label);
+      if (btn.getAttribute && btn.setAttribute && btn.getAttribute('title') !== label) {
+        btn.setAttribute('title', label);
+      }
     }
   }
 
@@ -486,6 +488,7 @@
   }
 
   var applying = false;
+  var activeObserver = null;
   function applyLanguage(lang) {
     if (applying) return;
     applying = true;
@@ -494,6 +497,7 @@
       if (document.body) walk(document.body, lang);
       updateToggleButtons(lang);
     } finally {
+      if (activeObserver && activeObserver.takeRecords) activeObserver.takeRecords();
       applying = false;
     }
   }
@@ -513,7 +517,7 @@
     };
   }
 
-  // Capture-phase delegated click handler: works for #language, a[href="#language"], dynamic sidebars, and prevents double-toggle
+  // Capture-phase delegated click handler: works for #language, a[href="#language"], a[data-act="lang"], dynamic sidebars, and prevents double-toggle
   document.addEventListener('click', function (e) {
     var toggle = findLangToggleFromTarget(e.target);
     if (!toggle) return;
@@ -557,8 +561,11 @@
               translateTextNode(m.target, lang);
             }
           } else if (m.type === 'childList') {
-            for (var j = 0; j < m.addedNodes.length; j++) {
-              walk(m.addedNodes[j], lang);
+            if (m.addedNodes && m.addedNodes.length) {
+              for (var j = 0; j < m.addedNodes.length; j++) {
+                walk(m.addedNodes[j], lang);
+              }
+              updateToggleButtons(lang);
             }
           } else if (m.type === 'attributes' && m.target) {
             var attr = m.attributeName;
@@ -570,11 +577,12 @@
             }
           }
         }
-        updateToggleButtons(lang);
       } finally {
+        if (observer && observer.takeRecords) observer.takeRecords();
         applying = false;
       }
     });
+    activeObserver = observer;
 
     observer.observe(document.body || document.documentElement, {
       childList: true,
