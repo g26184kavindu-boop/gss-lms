@@ -1188,7 +1188,7 @@
         if (!autoSubmit && missing > 0) {
             const proceed = confirm(`පිළිතුරු නොදුන් ප්‍රශ්න ${missing}ක් ඇත. ඔබගේ Quiz එක Submit කිරීමට අවශ්‍යද?`);
             if (!proceed) {
-                startQuizTimer(Math.max(1, Math.ceil(timeLeftSeconds / 60)));
+                resumeQuizTimer();
                 return;
             }
         }
