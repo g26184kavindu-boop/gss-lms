@@ -318,7 +318,15 @@
             }, { passive: true });
         }
 
-        focusPollInterval = setInterval(handleIframeFocusCheck, 25);
+        window.__syncVideoFocusPoll = function () {
+            if (isVideoLockActive()) {
+                if (!focusPollInterval) focusPollInterval = setInterval(handleIframeFocusCheck, 25);
+            } else {
+                if (focusPollInterval) { clearInterval(focusPollInterval); focusPollInterval = null; }
+                iframeFocusedAt = 0;
+            }
+        };
+        window.__syncVideoFocusPoll();
 
         window.addEventListener('blur', () => {
             if (!isVideoLockActive()) return;
