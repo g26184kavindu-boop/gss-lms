@@ -297,7 +297,7 @@
     if (el.id === 'language') return true;
     var href = el.getAttribute && el.getAttribute('href');
     if (href === '#language' || (href && href.slice(-9) === '#language')) return true;
-    if (el.hasAttribute && (el.hasAttribute('data-lang-toggle') || el.getAttribute('data-action') === 'toggle-lang')) return true;
+    if (el.hasAttribute && (el.hasAttribute('data-lang-toggle') || el.getAttribute('data-action') === 'toggle-lang' || el.getAttribute('data-act') === 'lang')) return true;
     return false;
   }
 
