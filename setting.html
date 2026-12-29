@@ -341,9 +341,16 @@
                 }
 
                 try {
-                    const formData = new FormData(settingsForm);
-                    formData.append('form_type', 'settings_update');
-                    await fetch(scriptURL, { method: 'POST', mode: 'no-cors', body: formData });
+                    const safeMeta = new FormData();
+                    safeMeta.append('form_type', 'settings_update');
+                    safeMeta.append('gid', String(identifierVal));
+                    safeMeta.append('role', tableName === 'super_admin' ? 'super_admin' : (tableName === 'admins' ? 'admin' : 'qat'));
+                    safeMeta.append('department', String(userData.department || ''));
+                    safeMeta.append('profile_visibility', String(newVisibility));
+                    safeMeta.append('show_online_status', String(newOnlineStatus));
+                    safeMeta.append('password_changed', String(Boolean(updateData.password)));
+                    safeMeta.append('picture_updated', String(Boolean(updateData.profile_picture)));
+                    await fetch(scriptURL, { method: 'POST', mode: 'no-cors', body: safeMeta });
                 } catch (_) {}
             } catch (error) {
                 console.error('Error!', error);
