@@ -427,14 +427,26 @@
 
     function startQuizTimer(minutes) {
         timeLeftSeconds = minutes * 60;
+        resumeQuizTimer();
+    }
+
+    function resumeQuizTimer() {
         const timerEl = document.getElementById('quiz-timer-badge');
-        timerEl.classList.remove('hidden');
+        if (timerEl) {
+            timerEl.classList.remove('hidden');
+            const m = Math.floor(Math.max(0, timeLeftSeconds) / 60);
+            const s = Math.max(0, timeLeftSeconds) % 60;
+            timerEl.textContent = `⏱️ Time Left: ${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+            if (timeLeftSeconds <= 120) {
+                timerEl.className = 'px-3.5 py-1.5 bg-rose-100 text-rose-700 rounded-full font-mono text-xs font-bold border border-rose-300 animate-pulse';
+            }
+        }
 
         clearInterval(timerInterval);
         timerInterval = setInterval(() => {
             if (timeLeftSeconds <= 0) {
                 clearInterval(timerInterval);
-                timerEl.textContent = '⏱️ Time Expired!';
+                if (timerEl) timerEl.textContent = '⏱️ Time Expired!';
                 alert('⏳ කාල සීමාව අවසන් විය! ඔබ තෝරාගත් පිළිතුරු ස්වයංක්‍රීයව Submit වේ.');
                 submitQuiz(true);
                 return;
@@ -442,9 +454,11 @@
             timeLeftSeconds--;
             const m = Math.floor(timeLeftSeconds / 60);
             const s = timeLeftSeconds % 60;
-            timerEl.textContent = `⏱️ Time Left: ${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-            if (timeLeftSeconds <= 120) {
-                timerEl.className = 'px-3.5 py-1.5 bg-rose-100 text-rose-700 rounded-full font-mono text-xs font-bold border border-rose-300 animate-pulse';
+            if (timerEl) {
+                timerEl.textContent = `⏱️ Time Left: ${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+                if (timeLeftSeconds <= 120) {
+                    timerEl.className = 'px-3.5 py-1.5 bg-rose-100 text-rose-700 rounded-full font-mono text-xs font-bold border border-rose-300 animate-pulse';
+                }
             }
         }, 1000);
     }
