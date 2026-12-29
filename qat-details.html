@@ -214,46 +214,9 @@
     let earliestAttemptDatesMap = new Map();
     let retakeLogKeysSet = new Set();
 
-    function parseAnswerMap(raw) {
-        if (!raw) return {};
-        let obj = raw;
-        if (typeof obj === 'string') {
-            try { obj = JSON.parse(obj); } catch (e) { return {}; }
-        }
-        if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return {};
-        if (obj.answers && typeof obj.answers === 'object' && !Array.isArray(obj.answers)) {
-            return parseAnswerMap(obj.answers);
-        }
-        const out = {};
-        Object.entries(obj).forEach(([k, v]) => {
-            if (k === 'savedAt') return;
-            if (v != null && String(v).trim() !== '') out[k] = String(v).trim();
-        });
-        return out;
-    }
-
-    function parseBreakdown(raw) {
-        if (!raw) return [];
-        let val = raw;
-        if (typeof val === 'string') {
-            try { val = JSON.parse(val); } catch (e) { return []; }
-        }
-        return Array.isArray(val) ? val : [];
-    }
-
-    function resolveOptionKey(rawVal, options) {
-        const val = String(rawVal ?? '').trim();
-        if (!val) return '';
-        const upper = val.toUpperCase();
-        if (['A', 'B', 'C', 'D'].includes(upper)) return upper;
-        if (options) {
-            const low = val.toLowerCase();
-            for (const k of ['A', 'B', 'C', 'D']) {
-                if (options[k] != null && String(options[k]).trim().toLowerCase() === low) return k;
-            }
-        }
-        return upper;
-    }
+    const parseAnswerMap = LMS.parseAnswerMap;
+    const parseBreakdown = LMS.parseBreakdown;
+    const resolveOptionKey = LMS.resolveOptionKey;
 
     function applyRolePermissions() {
         const addBtn = document.getElementById('add-qat-btn');
@@ -367,8 +330,8 @@
             }
 
             const validQatGids = new Set(scopedQats.map(q => String(q.qat_g_id).trim().toLowerCase()));
-          loadedQatsList = scopedQats;
-          loadedCompletedList = scopedCompleted.filter(item => validQatGids.has(String(item.gid).trim().toLowerCase()));
+            loadedQatsList = scopedQats;
+            loadedCompletedList = scopedCompleted.filter(item => validQatGids.has(String(item.gid).trim().toLowerCase()));
             document.getElementById('total-qat-count').innerText = loadedQatsList.length;
             document.getElementById('total-completed-courses-count').innerText = loadedCompletedList.length;
 
@@ -388,18 +351,18 @@
                     let btns = '';
                     if (isPending) {
                         btns += `
-                            <button onclick="approvePendingQat('${esc(qat.qat_g_id)}')" class="text-emerald-700 bg-emerald-50 hover:bg-emerald-100 text-xs font-semibold px-2.5 py-1 rounded-lg transition">Confirm</button>
-                            <button onclick="rejectPendingQat('${esc(qat.qat_g_id)}', '${esc(qat.name || qat.qat_g_id)}')" class="text-rose-600 hover:text-rose-800 text-xs font-semibold px-2.5 py-1 bg-rose-50 hover:bg-rose-100 rounded-lg transition">Reject</button>
+                            <button data-act="approve-qat" data-gid="${esc(qat.qat_g_id)}" class="text-emerald-700 bg-emerald-50 hover:bg-emerald-100 text-xs font-semibold px-2.5 py-1 rounded-lg transition">Confirm</button>
+                            <button data-act="reject-qat" data-gid="${esc(qat.qat_g_id)}" data-name="${esc(qat.name || qat.qat_g_id)}" class="text-rose-600 hover:text-rose-800 text-xs font-semibold px-2.5 py-1 bg-rose-50 hover:bg-rose-100 rounded-lg transition">Reject</button>
                         `;
                     }
                     if (isSuperAdmin) {
                         const toggleLabel = isInactive ? 'Activate' : 'Disable';
                         const toggleColor = isInactive ? 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100' : 'text-amber-700 bg-amber-50 hover:bg-amber-100';
-                        btns += `<button onclick="editQat('${esc(qat.qat_g_id)}')" class="text-blue-600 hover:text-blue-800 text-xs font-semibold px-2.5 py-1 bg-blue-50 hover:bg-blue-100 rounded-lg transition">Edit</button>`;
+                        btns += `<button data-act="edit-qat" data-gid="${esc(qat.qat_g_id)}" class="text-blue-600 hover:text-blue-800 text-xs font-semibold px-2.5 py-1 bg-blue-50 hover:bg-blue-100 rounded-lg transition">Edit</button>`;
                         if (!isPending) {
-                            btns += ` <button onclick="toggleQatStatus('${esc(qat.qat_g_id)}', '${esc(qat.status || 'Active')}')" class="${toggleColor} text-xs font-semibold px-2.5 py-1 rounded-lg transition">${toggleLabel}</button>`;
+                            btns += ` <button data-act="toggle-qat" data-gid="${esc(qat.qat_g_id)}" data-status="${esc(qat.status || 'Active')}" class="${toggleColor} text-xs font-semibold px-2.5 py-1 rounded-lg transition">${toggleLabel}</button>`;
                         }
-                        btns += ` <button onclick="deleteQat('${esc(qat.qat_g_id)}', '${esc(qat.name || qat.qat_g_id)}')" class="text-rose-600 hover:text-rose-800 text-xs font-semibold px-2.5 py-1 bg-rose-50 hover:bg-rose-100 rounded-lg transition">Delete</button>`;
+                        btns += ` <button data-act="delete-qat" data-gid="${esc(qat.qat_g_id)}" data-name="${esc(qat.name || qat.qat_g_id)}" class="text-rose-600 hover:text-rose-800 text-xs font-semibold px-2.5 py-1 bg-rose-50 hover:bg-rose-100 rounded-lg transition">Delete</button>`;
                     }
                     if (!btns) btns = '<span class="text-xs text-stone-400">-</span>';
 
@@ -438,7 +401,7 @@
                             : `<span class="px-2.5 py-1 bg-rose-50 text-rose-600 rounded-full text-xs font-semibold">Failed</span>`;
 
                     const deleteBtn = isSuperAdmin
-                        ? `<button onclick="deleteCompletedRecord('${esc(item.id)}', '${esc(item.course_name || item.course_id)}')" class="text-rose-600 hover:text-rose-800 text-xs font-semibold px-2.5 py-1 bg-rose-50 hover:bg-rose-100 rounded-lg transition">Delete</button>`
+                        ? `<button data-act="delete-record" data-id="${esc(item.id)}" data-name="${esc(item.course_name || item.course_id)}" class="text-rose-600 hover:text-rose-800 text-xs font-semibold px-2.5 py-1 bg-rose-50 hover:bg-rose-100 rounded-lg transition">Delete</button>`
                         : '';
 
                     return `
@@ -455,7 +418,7 @@
                             <td class="py-3 px-6 whitespace-nowrap">${statusBadge}</td>
                             <td class="py-3 px-6 text-center">
                                 <div class="inline-flex flex-wrap items-center justify-center gap-1.5">
-                                    <button onclick="openAnswersModal('${esc(item.id)}')" class="text-blue-600 hover:text-blue-800 text-xs font-semibold px-2.5 py-1 bg-blue-50 hover:bg-blue-100 rounded-lg transition">📝 View Answers</button>
+                                    <button data-act="view-answers" data-id="${esc(item.id)}" class="text-blue-600 hover:text-blue-800 text-xs font-semibold px-2.5 py-1 bg-blue-50 hover:bg-blue-100 rounded-lg transition">📝 View Answers</button>
                                     ${deleteBtn}
                                 </div>
                             </td>
@@ -726,16 +689,33 @@
         saveBtn.innerText = isEditing ? 'Updating...' : 'Saving...';
 
         try {
+            const qv = LMS.postgrestVal;
             const qatData = {
                 user_name: document.getElementById('qat-user-name').value.trim(),
                 name: document.getElementById('qat-name').value.trim(),
-                email: document.getElementById('qat-email').value.trim(),
+                email: document.getElementById('qat-email').value.trim().toLowerCase(),
                 contact: document.getElementById('qat-tel').value.trim(),
                 join_date: document.getElementById('qat-join-date').value
             };
             if (password) { qatData.password = password; qatData.confirm_password = password; }
 
             if (isEditing) {
+                const origLow = originalGid.toLowerCase();
+                const [admChk, qatChk, saChk] = await Promise.all([
+                    supabaseClient.from('admins').select('admin_g_id').or(`user_name.ilike.${qv(qatData.user_name)},email.ilike.${qv(qatData.email)}`),
+                    supabaseClient.from('qats').select('qat_g_id').or(`user_name.ilike.${qv(qatData.user_name)},email.ilike.${qv(qatData.email)}`),
+                    supabaseClient.from('super_admin').select('super_admin_g_id').or(`user_name.ilike.${qv(qatData.user_name)},biz_mail.ilike.${qv(qatData.email)}`)
+                ]);
+                if (admChk.error) throw admChk.error;
+                if (qatChk.error) throw qatChk.error;
+                if (saChk.error) throw saChk.error;
+                const hasDup = (admChk.data || []).some(x => String(x.admin_g_id || '').trim().toLowerCase() !== origLow)
+                    || (qatChk.data || []).some(x => String(x.qat_g_id || '').trim().toLowerCase() !== origLow)
+                    || (saChk.data || []).some(x => String(x.super_admin_g_id || '').trim().toLowerCase() !== origLow);
+                if (hasDup) {
+                    throw new Error('මෙම Username හෝ Email එක වෙනත් ගිණුමක දැනටමත් භාවිතයේ පවතී.');
+                }
+
                 const { error: updErr } = await supabaseClient.from('qats').update(qatData).eq('qat_g_id', originalGid);
                 if (updErr) throw updErr;
                 alert("QAT details updated successfully!");
@@ -745,13 +725,16 @@
                 qatData.status = 'Active';
 
                 const [admCheck, qatCheck, saCheck] = await Promise.all([
-                    supabaseClient.from('admins').select('id').or(`admin_g_id.ilike.${qatData.qat_g_id},user_name.ilike.${qatData.user_name}`),
-                    supabaseClient.from('qats').select('id').or(`qat_g_id.ilike.${qatData.qat_g_id},user_name.ilike.${qatData.user_name}`),
-                    supabaseClient.from('super_admin').select('id').or(`super_admin_g_id.ilike.${qatData.qat_g_id},user_name.ilike.${qatData.user_name}`)
+                    supabaseClient.from('admins').select('admin_g_id').or(`admin_g_id.ilike.${qv(qatData.qat_g_id)},user_name.ilike.${qv(qatData.user_name)},email.ilike.${qv(qatData.email)}`),
+                    supabaseClient.from('qats').select('qat_g_id').or(`qat_g_id.ilike.${qv(qatData.qat_g_id)},user_name.ilike.${qv(qatData.user_name)},email.ilike.${qv(qatData.email)}`),
+                    supabaseClient.from('super_admin').select('super_admin_g_id').or(`super_admin_g_id.ilike.${qv(qatData.qat_g_id)},user_name.ilike.${qv(qatData.user_name)},biz_mail.ilike.${qv(qatData.email)}`)
                 ]);
+                if (admCheck.error) throw admCheck.error;
+                if (qatCheck.error) throw qatCheck.error;
+                if (saCheck.error) throw saCheck.error;
 
                 if ((admCheck.data?.length > 0) || (qatCheck.data?.length > 0) || (saCheck.data?.length > 0)) {
-                    throw new Error(`මෙම G ID (${qatData.qat_g_id}) හෝ Username එක පද්ධතියේ දැනටමත් භාවිතයේ පවතී.`);
+                    throw new Error(`මෙම G ID (${qatData.qat_g_id}), Username හෝ Email එක පද්ධතියේ දැනටමත් භාවිතයේ පවතී.`);
                 }
                 if (!password) throw new Error("Password is required for new QAT registration.");
 
@@ -775,6 +758,22 @@
     window.onload = function() {
         LMS.renderSidebar();
         applyRolePermissions();
+        document.getElementById('qat-table-body')?.addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-act]');
+            if (!btn) return;
+            const act = btn.dataset.act;
+            if (act === 'approve-qat') approvePendingQat(btn.dataset.gid);
+            else if (act === 'reject-qat') rejectPendingQat(btn.dataset.gid, btn.dataset.name);
+            else if (act === 'edit-qat') editQat(btn.dataset.gid);
+            else if (act === 'toggle-qat') toggleQatStatus(btn.dataset.gid, btn.dataset.status);
+            else if (act === 'delete-qat') deleteQat(btn.dataset.gid, btn.dataset.name);
+        });
+        document.getElementById('completed-courses-table-body')?.addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-act]');
+            if (!btn) return;
+            if (btn.dataset.act === 'view-answers') openAnswersModal(btn.dataset.id);
+            else if (btn.dataset.act === 'delete-record') deleteCompletedRecord(btn.dataset.id, btn.dataset.name);
+        });
         renderQATPage();
     };
 </script>
