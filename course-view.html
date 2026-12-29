@@ -53,6 +53,7 @@
     let courses = [];
     let currentUserRole = 'qat';
     let loggedInUserData = null;
+    let qatStatusMap = new Map();
 
     const isPrivileged = () => currentUserRole === 'super_admin' || currentUserRole === 'admin';
     const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -112,28 +113,17 @@
         }
 
         if (currentUserRole === 'qat') {
-            const enrolledList = JSON.parse(localStorage.getItem('gss_enrolled_courses_' + qatGid) || '[]').map(String);
+            const enrolledList = JSON.parse(localStorage.getItem('gss_enrolled_courses_' + qatGid) || '[]');
             let completedList = [];
+            qatStatusMap = new Map();
             try {
-                const [doneRes, qatRes] = await Promise.all([
-                    supabaseClient.from('qat_completed_courses').select('course_id').eq('gid', qatGid),
-                    supabaseClient.from('qats').select('registered_via_course').eq('qat_g_id', qatGid).maybeSingle()
-                ]);
-                if (!doneRes.error && doneRes.data) {
+                const doneRes = await supabaseClient.from('qat_completed_courses').select('id, course_id, passed, retake_allowed').eq('gid', qatGid).order('id', { ascending: true });
+                if (doneRes.data) {
                     completedList = doneRes.data.map(d => String(d.course_id));
-                } else if (doneRes.error) {
-                    console.warn('Completed courses fetch warning:', doneRes.error.message);
+                    doneRes.data.forEach(d => qatStatusMap.set(String(d.course_id), d));
                 }
-                if (!qatRes.error && qatRes.data && qatRes.data.registered_via_course) {
-                    const regCourse = String(qatRes.data.registered_via_course);
-                    if (!enrolledList.includes(regCourse)) enrolledList.push(regCourse);
-                } else if (qatRes.error) {
-                    console.warn('QAT registered_via_course fetch warning:', qatRes.error.message);
-                }
-            } catch (e) {
-                console.warn('QAT course scope warning:', e.message);
-            }
-            const permittedIds = new Set([...enrolledList, ...completedList]);
+            } catch (e) {}
+            const permittedIds = new Set([...enrolledList.map(String), ...completedList.map(String)]);
             courses = data.filter(c => permittedIds.has(String(c.id)));
         } else if (currentUserRole === 'admin') {
             courses = data.filter(c => String(c.created_by || '').trim().toLowerCase() === String(adminGid).trim().toLowerCase());
@@ -232,7 +222,14 @@
             </div>
             <div class="p-6 pt-0 flex flex-col gap-2">
                 <div class="flex gap-2 items-center">
-                    <a href="course-learning-flow.html?id=${encodeURIComponent(courseId)}&ref_admin=${encodeURIComponent(creator)}&dept=${encodeURIComponent(courseDept)}" class="flex-1 py-2 px-3 bg-blue-600 hover:bg-blue-700 text-white text-center font-semibold rounded-xl transition text-xs">View</a>
+                    ${(() => {
+                        const qRec = currentUserRole === 'qat' ? qatStatusMap.get(String(courseId)) : null;
+                        const canReview = Boolean(qRec && !qRec.retake_allowed && qRec.passed !== false);
+                        const baseUrl = `course-learning-flow.html?id=${encodeURIComponent(courseId)}&ref_admin=${encodeURIComponent(creator)}&dept=${encodeURIComponent(courseDept)}`;
+                        return canReview
+                            ? `<a href="${baseUrl}&review=1" class="flex-1 py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white text-center font-semibold rounded-xl transition text-xs">📖 Review</a>`
+                            : `<a href="${baseUrl}" class="flex-1 py-2 px-3 bg-blue-600 hover:bg-blue-700 text-white text-center font-semibold rounded-xl transition text-xs">View</a>`;
+                    })()}
                     ${editBtn}${deleteBtn}
                 </div>
                 ${shareBtn}
@@ -266,6 +263,5 @@
   }
 </script>
     <script src="lms-lang.js?v=4"></script>
-    <script src="lms-calls.js?v=1"></script>
 </body>
 </html>
