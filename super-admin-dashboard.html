@@ -232,6 +232,7 @@
         <div class="flex flex-wrap gap-3 justify-end items-center pt-2">
             <button onclick="resetSuperFilters()" class="px-4 py-2 text-xs font-semibold text-stone-600 bg-stone-100 hover:bg-stone-200 rounded-xl transition">Reset Filters</button>
             <button onclick="applySuperScoreFilters()" class="px-5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-sm transition">Apply Filter</button>
+            <button onclick="exportSuperScoresToExcel()" class="px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-sm transition">Download Excel</button>
         </div>
         <div class="overflow-x-auto max-h-80 custom-scroll border border-stone-100 rounded-xl">
             <table class="w-full text-left text-sm border-collapse">
@@ -806,13 +807,13 @@
         try {
             const { error: updErr } = await supabaseClient
                 .from('qat_completed_courses')
-                .update({ retake_allowed: true, passed: false })
+                .update({ retake_allowed: true })
                 .eq('id', recordId);
 
             if (updErr) throw updErr;
 
             const myRoleLabel = isGeneralAdmin ? 'General Admin' : `${loggedSuperAdminDept} Head`;
-            await supabaseClient.from('retake_audit_logs').insert([{
+            const { error: logErr } = await supabaseClient.from('retake_audit_logs').insert([{
                 super_admin_gid: currentSessionUser?.super_admin_g_id || currentSessionUser?.gid || 'Head',
                 super_admin_name: `${currentSessionUser?.super_admin_name || currentSessionUser?.name || 'Admin'} (${myRoleLabel})`,
                 department: loggedSuperAdminDept,
@@ -822,7 +823,13 @@
                 course_name: courseName
             }]);
 
-            alert(`QAT (${qatGid}) ට Course එක නැවත හැදෑරීමට සාර්ථකව අවසර ලබා දුන්නා! General Admin ට Audit Log එකක් නිකුත් විය.`);
+            if (logErr) {
+                console.warn('Retake audit log insert error:', logErr);
+                alert(`QAT (${qatGid}) ට Retake අවසරය ලබා දුන්නා, නමුත් Audit Log එක සුරැකීම අසාර්ථක විය: ${logErr.message}`);
+            } else {
+                alert(`QAT (${qatGid}) ට Course එක නැවත හැදෑරීමට සාර්ථකව අවසර ලබා දුන්නා! General Admin ට Audit Log එකක් නිකුත් විය.`);
+                if (isGeneralAdmin) loadRetakeAuditLogs();
+            }
             await fetchSuperAdminDataFromDB();
         } catch (e) {
             alert('Retake grant error: ' + e.message);
@@ -889,6 +896,41 @@
         renderScoreTable(filteredScoreData);
     }
 
+    function exportSuperScoresToExcel() {
+        const data = Array.isArray(filteredScoreData) ? filteredScoreData : [];
+        if (!data.length) return alert('No performance records available to export.');
+        const rows = data.map(r => {
+            const key = `${String(r.gid).trim()}::${String(r.course_id).trim()}`;
+            const n = attemptCountsMap.get(key) || 0;
+            const isRetake = isRetakeRecord(r);
+            const pct = r.score != null ? Math.round(Number(r.score) / (Number(r.total_marks) || 1) * 100) + '%' : '-';
+            const resultText = r.retake_allowed === true
+                ? 'Retake Pending'
+                : ((r.passed === false || String(r.status || '').toLowerCase() === 'failed') ? 'Failed' : 'Passed');
+            return {
+                'QAT G ID': r.gid || '-',
+                'QAT Name': r.qat_name || 'QAT',
+                'Course ID': isRetake ? `${r.course_id} (R)` : (r.course_id || '-'),
+                'Course Title': r.course_name || 'N/A',
+                'Department': r.department || '-',
+                'Trainer G ID': r.admin_g_id || '-',
+                'Attempt': isRetake ? `Retake (${n || 2})` : 'Initial',
+                'Score': r.score != null ? `${r.score} / ${r.total_marks ?? '-'}` : '-',
+                'Percentage (%)': pct,
+                'Result': resultText,
+                'Completed Date': r.complete_date || '-'
+            };
+        });
+        const wb = XLSX.utils.book_new();
+        const ws = XLSX.utils.json_to_sheet(rows);
+        ws['!cols'] = Object.keys(rows[0]).map(h => ({
+            wch: Math.min(40, Math.max(14, h.length + 3, ...rows.map(row => String(row[h] ?? '').length + 2)))
+        }));
+        XLSX.utils.book_append_sheet(wb, ws, 'QAT_Scores');
+        const safeScope = String(isGeneralAdmin ? 'All_Departments' : loggedSuperAdminDept).replace(/[^a-zA-Z0-9_-]/g, '_');
+        XLSX.writeFile(wb, `SuperAdmin_${safeScope}_QAT_Scores.xlsx`);
+    }
+
     async function openHandoverModal() {
         const modal = document.getElementById('handover-modal');
         const select = document.getElementById('handover-target-select');
@@ -942,7 +984,8 @@
         btn.innerText = 'Verifying Password...';
 
         try {
-            const { data: myAccount } = await supabaseClient.from('super_admin').select('*').eq('user_name', currentSessionUser.user_name).maybeSingle();
+            const { data: myAccount, error: myAccErr } = await supabaseClient.from('super_admin').select('*').eq('user_name', currentSessionUser.user_name).maybeSingle();
+            if (myAccErr) throw myAccErr;
             if (!myAccount || String(myAccount.password).trim() !== pwd.trim()) {
                 err.textContent = 'ඔබ ඇතුල් කළ Password එක වැරදියි.';
                 err.classList.remove('hidden');
@@ -981,7 +1024,8 @@
                 const { error: delErr } = await supabaseClient.from('super_admin').delete().eq('user_name', currentSessionUser.user_name);
                 if (delErr) throw delErr;
             } else {
-                const { data: existingAdm } = await supabaseClient.from('admins').select('id').eq('admin_g_id', myAccount.super_admin_g_id).maybeSingle();
+                const { data: existingAdm, error: exErr } = await supabaseClient.from('admins').select('admin_g_id').eq('admin_g_id', myAccount.super_admin_g_id).maybeSingle();
+                if (exErr) throw exErr;
                 if (!existingAdm) {
                     const demoteDept = (myAccount.department && myAccount.department !== 'General' && myAccount.department !== 'All') ? myAccount.department : 'Training';
                     const { error: demErr } = await supabaseClient.from('admins').insert([{
