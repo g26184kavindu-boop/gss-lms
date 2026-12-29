@@ -5,7 +5,7 @@
 (function () {
     const seen = new Map();
     const kicked = new Set();
-    let ch = null, ctrlCh = null, started = false;
+    let ch = null, ctrlCh = null, started = false, lastOnlineHtml = '';
 
     const $ = id => document.getElementById(id);
     const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
