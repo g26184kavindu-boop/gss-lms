@@ -366,10 +366,9 @@
                 );
             }
 
-            const validQatGids = new Set(scopedQats.map(q => String(q.qat_g_id)));
-            loadedQatsList = scopedQats;
-            loadedCompletedList = scopedCompleted.filter(item => validQatGids.has(String(item.gid)));
-
+            const validQatGids = new Set(scopedQats.map(q => String(q.qat_g_id).trim().toLowerCase()));
+          loadedQatsList = scopedQats;
+          loadedCompletedList = scopedCompleted.filter(item => validQatGids.has(String(item.gid).trim().toLowerCase()));
             document.getElementById('total-qat-count').innerText = loadedQatsList.length;
             document.getElementById('total-completed-courses-count').innerText = loadedCompletedList.length;
 
