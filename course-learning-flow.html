@@ -138,16 +138,6 @@
     let timerInterval = null;
     let timeLeftSeconds = 0;
     let isQuizActive = false;
-    let quizTabSwitches = 0;
-
-    document.addEventListener('visibilitychange', () => {
-        if (!canSave || !isQuizActive || steps[idx] !== 'final-quiz') return;
-        if (document.hidden) {
-            quizTabSwitches++;
-        } else if (quizTabSwitches > 0) {
-            warnNoSkip(`⚠️ අවවාදයයි: Quiz එක අතරතුර වෙනත් tab / window එකකට මාරු වීම හඳුනාගන්නා ලදී (${quizTabSwitches}). කරුණාකර මෙම පිටුවේම රැඳී සිටින්න.`);
-        }
-    });
 
     let driveWatchInterval = null;
     let focusPollInterval = null;
@@ -510,9 +500,22 @@
         const pdfPanel = document.getElementById('review-pdf-panel');
 
         if (hasVid) {
-            vidPanel.innerHTML = driveId
-                ? `<iframe src="https://drive.google.com/file/d/${driveId}/preview" class="w-full h-full rounded-2xl" allow="autoplay; fullscreen" allowfullscreen frameborder="0"></iframe>`
-                : `<video controls playsinline src="${esc(c.video_url)}" class="w-full h-full rounded-2xl object-contain"></video>`;
+            if (driveId) {
+                const streamSrc = `${DRIVE_STREAM_URL}?id=${encodeURIComponent(driveId)}`;
+                vidPanel.innerHTML = `<video id="review-video-player" controls playsinline preload="metadata" src="${esc(streamSrc)}" class="w-full h-full rounded-2xl object-contain bg-black"></video>`;
+                const rv = document.getElementById('review-video-player');
+                let fellBack = false;
+                if (rv) {
+                    rv.addEventListener('error', () => {
+                        if (!fellBack && isReviewMode) {
+                            fellBack = true;
+                            vidPanel.innerHTML = `<iframe src="https://drive.google.com/file/d/${driveId}/preview" class="w-full h-full rounded-2xl" allow="autoplay; fullscreen" allowfullscreen frameborder="0"></iframe>`;
+                        }
+                    });
+                }
+            } else {
+                vidPanel.innerHTML = `<video id="review-video-player" controls playsinline preload="metadata" src="${esc(c.video_url)}" class="w-full h-full rounded-2xl object-contain bg-black"></video>`;
+            }
         }
         if (hasPdf) {
             pdfPanel.innerHTML = `<iframe src="${esc(pdfSrc)}#toolbar=0&navpanes=0" class="w-full h-full" frameborder="0"></iframe>`;
@@ -523,6 +526,10 @@
         const tabPdf = document.getElementById('review-tab-pdf');
 
         const showTab = (tab) => {
+            if (tab !== 'video') {
+                const rv = vidPanel.querySelector('video');
+                if (rv && !rv.paused) rv.pause();
+            }
             vidPanel.classList.toggle('hidden', tab !== 'video' || !hasVid);
             pdfPanel.classList.toggle('hidden', tab !== 'pdf' || !hasPdf);
             tabVid.className = tab === 'video'
@@ -537,11 +544,15 @@
             tabsEl.classList.remove('hidden');
             tabVid.onclick = () => showTab('video');
             tabPdf.onclick = () => showTab('pdf');
+        } else {
+            tabsEl.classList.add('hidden');
         }
         showTab(hasVid ? 'video' : 'pdf');
 
         document.getElementById('review-back-btn').onclick = () => {
             isReviewMode = false;
+            vidPanel.innerHTML = '';
+            pdfPanel.innerHTML = '';
             document.getElementById('review-mode-box').classList.add('hidden');
             document.getElementById('retake-blocked-box').classList.remove('hidden');
         };
@@ -557,6 +568,8 @@
                 .select('*')
                 .eq('gid', session.gid)
                 .eq('course_id', courseId)
+                .order('id', { ascending: false })
+                .limit(1)
                 .maybeSingle();
 
             if (doneRecord) {
@@ -566,9 +579,6 @@
                 if (!doneRecord.retake_allowed) {
                     blockedRec = doneRecord;
                 } else {
-                    try {
-                        localStorage.removeItem(`gss_quiz_answers_${session.gid}_${courseId}`);
-                    } catch (e) {}
                     document.getElementById('retake-active-box').classList.remove('hidden');
                 }
             }
@@ -587,18 +597,6 @@
         }
 
         course = data;
-
-        if (canSave && session?.gid && course?.id) {
-            try {
-                const enrollKey = 'gss_enrolled_courses_' + session.gid;
-                const enrolledList = JSON.parse(localStorage.getItem(enrollKey) || '[]').map(String);
-                const cid = String(course.id);
-                if (!enrolledList.includes(cid)) {
-                    enrolledList.push(cid);
-                    localStorage.setItem(enrollKey, JSON.stringify(enrolledList));
-                }
-            } catch (e) {}
-        }
 
         // Access Isolation
         if (course && session.role === 'admin') {
@@ -1294,10 +1292,12 @@
                 }
             }
 
-            isQuizActive = false;
             idx = steps.indexOf('result');
             const el = document.getElementById('step-result');
             const passed = result.passed;
+            const revFmt = (course.format || 'ALL').toUpperCase();
+            const hasReviewMedia = (revFmt !== 'PDF' && Boolean(getDriveId(course.drive_file_id) || course.video_url))
+                || (revFmt !== 'VIDEO' && Boolean(course.pdf_file || course.pdf_url));
 
             el.innerHTML = passed
                 ? `<div class="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto text-3xl font-bold">✓</div>
@@ -1308,7 +1308,8 @@
             el.innerHTML += `
                 <p class="text-stone-700 mt-2">Score: <b>${result.score} / ${result.total_marks}</b> (${result.percent}%) | Pass Mark: <b>${result.pass_mark}%</b></p>
                 <p class="text-xs text-stone-500 mt-1">${passed ? 'ප්‍රතිඵලය සාර්ථකව පද්ධතියේ සටහන් විය.' : 'මෙම පාඨමාලාව නැවත හැදෑරීම සඳහා ඔබගේ Trainer හෝ Department Head ගේ අවසරය ලබාගන්න.'}</p>
-                <div class="flex gap-3 justify-center pt-4">
+                <div class="flex flex-wrap gap-3 justify-center pt-4">
+                    ${passed && hasReviewMedia ? `<a href="course-learning-flow.html?id=${encodeURIComponent(course.id)}&review=1" class="py-2.5 px-6 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl text-sm transition">📖 Review Course</a>` : ''}
                     <a href="qat-dashboard.html" class="py-2.5 px-6 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl text-sm transition">Go to Dashboard</a>
                 </div>
             `;
