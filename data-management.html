@@ -361,39 +361,30 @@
     }
 
     async function handleCSVImport() {
-        if (!isGeneralAdmin) return alert('අවසර නැත: General Admin පමණි.');
-        const targetTable = document.getElementById('import-target').value;
-        const fileInput = document.getElementById('csv-import-input');
-        const file = fileInput.files[0];
+    if (!isGeneralAdmin) return alert('Permission denied: General Admin only.');
+    const targetTable = document.getElementById('import-target').value;
+    const fileInput = document.getElementById('csv-import-input');
+    const file = fileInput.files[0];
 
-        if (!file) return alert("Please select a CSV file first!");
+    if (!file) return alert('Please select a CSV file first!');
 
-        const reader = new FileReader();
-        reader.onload = async function(e) {
-            try {
-                const text = e.target.result;
-                const rows = text.split('\n').filter(r => r.trim() !== '');
-                if (rows.length < 2) return alert("CSV file is empty or missing headers!");
+    try {
+        const buf = await file.arrayBuffer();
+        const wb = XLSX.read(buf, { type: 'array' });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const records = XLSX.utils.sheet_to_json(ws, { defval: null });
+        if (!records.length) return alert('CSV file is empty or missing headers!');
 
-                const headers = rows[0].split(',').map(h => h.trim().replace(/^"|"$/g, ''));
-                const records = [];
+        const { error } = await supabaseClient.from(targetTable).upsert(records);
+        if (error) throw error;
 
-                for (let i = 1; i < rows.length; i++) {
-                    const values = rows[i].split(',').map(v => v.trim().replace(/^"|"$/g, ''));
-                    const obj = {};
-                    headers.forEach((h, idx) => { obj[h] = values[idx] || null; });
-                    records.push(obj);
-                }
-
-                const { error } = await supabaseClient.from(targetTable).upsert(records);
-                if (error) throw error;
-
-                alert(`Successfully imported ${records.length} records into table: ${targetTable}`);
-                logActivity('CSV Import', `Imported ${records.length} records into ${targetTable}`);
-                fileInput.value = '';
-            } catch (err) {
-                alert("Import failed: " + err.message);
-            }
+        alert(`Successfully imported ${records.length} records into table: ${targetTable}`);
+        logActivity('CSV Import', `Imported ${records.length} records into ${targetTable}`);
+        fileInput.value = '';
+    } catch (err) {
+        alert('Import failed: ' + err.message);
+    }
+}
         };
         reader.readAsText(file);
     }
