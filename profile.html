@@ -293,18 +293,32 @@
         loadUserData();
     }
 
+    const MAX_PROFILE_PIC_BYTES = 500 * 1024;
     profilePicInput.addEventListener('change', function(e) {
         const file = e.target.files[0];
-        if (file) {
-            const reader = new FileReader();
-            reader.onload = function(uploadEvent) {
-                uploadedImageBase64 = uploadEvent.target.result;
-                profilePreviewImg.src = uploadedImageBase64;
-                profilePreviewImg.classList.remove('hidden');
-                profileDefaultSvg.classList.add('hidden');
-            };
-            reader.readAsDataURL(file);
+        if (!file) return;
+        if (!file.type || !file.type.startsWith('image/')) {
+            alert('කරුණාකර වලංගු image ගොනුවක් (JPG / PNG / WebP) තෝරන්න.');
+            e.target.value = '';
+            return;
         }
+        if (file.size > MAX_PROFILE_PIC_BYTES) {
+            alert('Profile picture එක 500 KB වලට වඩා කුඩා විය යුතුය.');
+            e.target.value = '';
+            return;
+        }
+        const reader = new FileReader();
+        reader.onload = function(uploadEvent) {
+            uploadedImageBase64 = uploadEvent.target.result;
+            profilePreviewImg.src = uploadedImageBase64;
+            profilePreviewImg.classList.remove('hidden');
+            profileDefaultSvg.classList.add('hidden');
+        };
+        reader.onerror = function() {
+            alert('Profile picture ගොනුව කියවීමට නොහැකි විය.');
+            e.target.value = '';
+        };
+        reader.readAsDataURL(file);
     });
 
     function loadUserData() {
@@ -415,23 +429,25 @@
 
             alert('Profile & Educational Qualifications updated successfully!');
 
-            // Re-lock fields
+            // Re-lock fields only after a successful save
             const fields = [
                 profilePicInput, profileNameInput, dobInput, nicInput, phoneInput,
                 olAInput, olBInput, olCInput, olSInput, olFInput,
                 alDetailsInput, higherStudiesInput, saveBtn
             ];
             fields.forEach(f => { if (f) f.disabled = true; });
+            profilePicInput.value = '';
 
             loadUserData();
         } catch (err) {
             alert('Error updating profile: ' + err.message);
+            saveBtn.disabled = false;
         } finally {
-            saveBtn.disabled = true;
             saveBtn.innerText = 'Save Profile Changes';
         }
     });
 </script>
+    <script src="lms-calls.js?v=1"></script>
     <script src="lms-lang.js?v=4"></script>
 </body>
 </html>
