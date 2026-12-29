@@ -515,11 +515,15 @@
         tbody.innerHTML = globalQatsData.slice(0, 10).map(q => {
             const st = String(q.status || 'Active').toLowerCase();
             const cls = st === 'pending' ? 'bg-amber-100 text-amber-800' : st === 'disabled' ? 'bg-rose-50 text-rose-600' : 'bg-emerald-50 text-emerald-600';
+            const isPrivate = String(q.profile_visibility || 'public').toLowerCase() === 'private';
+            const emailCell = isPrivate && !isGeneralAdmin
+                ? '<span class="italic text-stone-400">Hidden (Private)</span>'
+                : `${esc(q.email || '-')}${isPrivate ? ' <span class="ml-1 px-1.5 py-0.5 text-[10px] font-semibold bg-stone-100 text-stone-500 rounded">Private</span>' : ''}`;
             return `
             <tr class="hover:bg-gray-50/50">
                 <td class="py-3 px-2 font-mono text-xs font-semibold text-stone-700">${esc(q.qat_g_id || q.gid || '-')}</td>
                 <td class="py-3 px-2 font-medium text-stone-800">${esc(q.name || q.user_name || '-')}</td>
-                <td class="py-3 px-2 text-xs text-stone-500">${esc(q.email || '-')}</td>
+                <td class="py-3 px-2 text-xs text-stone-500">${emailCell}</td>
                 <td class="py-3 px-2"><span class="px-2.5 py-1 text-xs font-semibold ${cls} rounded-full">${esc(q.status || 'Active')}</span></td>
             </tr>`;
         }).join('');
@@ -944,14 +948,15 @@
         try {
             if (isGeneralAdmin) {
                 subtitle.textContent = 'ඔබ Main General Admin බැවින්, ඕනෑම Department Head කෙනෙකුට හෝ Trainer කෙනෙකුට පූර්ණ General Admin හිමිකාරිත්වය පැවරිය හැක.';
+                const myGidLow = String(currentSessionUser?.super_admin_g_id || '').trim().toLowerCase();
                 const [saRes, admRes] = await Promise.all([
                     supabaseClient.from('super_admin').select('super_admin_g_id, super_admin_name, department').neq('department', 'General'),
                     supabaseClient.from('admins').select('admin_g_id, admin_name, department, email').eq('status', 'Active')
                 ]);
                 let optHtml = '<option value="" disabled selected>පැවරිය යුතු නිලධාරියා තෝරන්න</option><optgroup label="Department Heads">';
-                (saRes.data || []).forEach(sa => { optHtml += `<option value="sa_${esc(sa.super_admin_g_id)}">${esc(sa.super_admin_name)} (${esc(sa.super_admin_g_id)}) - ${esc(sa.department)} Head</option>`; });
+                (saRes.data || []).filter(sa => String(sa.super_admin_g_id || '').trim().toLowerCase() !== myGidLow).forEach(sa => { optHtml += `<option value="sa_${esc(sa.super_admin_g_id)}">${esc(sa.super_admin_name)} (${esc(sa.super_admin_g_id)}) - ${esc(sa.department)} Head</option>`; });
                 optHtml += '</optgroup><optgroup label="Active Trainers">';
-                (admRes.data || []).forEach(adm => { optHtml += `<option value="adm_${esc(adm.admin_g_id)}">${esc(adm.admin_name)} (${esc(adm.admin_g_id)}) - ${esc(adm.department)} Trainer</option>`; });
+                (admRes.data || []).filter(adm => String(adm.admin_g_id || '').trim().toLowerCase() !== myGidLow).forEach(adm => { optHtml += `<option value="adm_${esc(adm.admin_g_id)}">${esc(adm.admin_name)} (${esc(adm.admin_g_id)}) - ${esc(adm.department)} Trainer</option>`; });
                 optHtml += '</optgroup>';
                 select.innerHTML = optHtml;
             } else {
@@ -997,27 +1002,39 @@
             const sep = targetVal.indexOf('_');
             const targetType = targetVal.slice(0, sep);
             const targetGid = targetVal.slice(sep + 1);
+            if (String(targetGid).trim().toLowerCase() === String(myAccount.super_admin_g_id || '').trim().toLowerCase()) {
+                throw new Error('ඔබට ඔබේම ගිණුමට තනතුර පැවරිය නොහැක.');
+            }
+            const promoteAdminToSuperAdmin = async (newDept) => {
+                const { data: admInfo, error: aErr } = await supabaseClient.from('admins').select('*').eq('admin_g_id', targetGid).single();
+                if (aErr || !admInfo) throw (aErr || new Error('Selected trainer not found.'));
+                const { data: existingSa, error: exSaErr } = await supabaseClient.from('super_admin').select('super_admin_g_id').eq('super_admin_g_id', admInfo.admin_g_id).maybeSingle();
+                if (exSaErr) throw exSaErr;
+                if (existingSa) {
+                    const { error: updSaErr } = await supabaseClient.from('super_admin').update({
+                        user_name: admInfo.user_name, super_admin_name: admInfo.admin_name,
+                        biz_mail: admInfo.email, contact: admInfo.contact,
+                        password: admInfo.password, confirm_password: admInfo.password,
+                        department: newDept
+                    }).eq('super_admin_g_id', existingSa.super_admin_g_id);
+                    if (updSaErr) throw updSaErr;
+                } else {
+                    const { error: insErr } = await supabaseClient.from('super_admin').insert([{
+                        user_name: admInfo.user_name, super_admin_g_id: admInfo.admin_g_id, super_admin_name: admInfo.admin_name,
+                        biz_mail: admInfo.email, contact: admInfo.contact, password: admInfo.password, confirm_password: admInfo.password, department: newDept
+                    }]);
+                    if (insErr) throw insErr;
+                }
+            };
             if (isGeneralAdmin) {
                 if (targetType === 'sa') {
                     const { error: pErr } = await supabaseClient.from('super_admin').update({ department: 'General' }).eq('super_admin_g_id', targetGid);
                     if (pErr) throw pErr;
                 } else {
-                    const { data: admInfo, error: aErr } = await supabaseClient.from('admins').select('*').eq('admin_g_id', targetGid).single();
-                    if (aErr || !admInfo) throw (aErr || new Error('Selected trainer not found.'));
-                    const { error: insErr } = await supabaseClient.from('super_admin').insert([{
-                        user_name: admInfo.user_name, super_admin_g_id: admInfo.admin_g_id, super_admin_name: admInfo.admin_name,
-                        biz_mail: admInfo.email, contact: admInfo.contact, password: admInfo.password, confirm_password: admInfo.password, department: 'General'
-                    }]);
-                    if (insErr) throw insErr;
+                    await promoteAdminToSuperAdmin('General');
                 }
             } else {
-                const { data: admInfo, error: aErr } = await supabaseClient.from('admins').select('*').eq('admin_g_id', targetGid).single();
-                if (aErr || !admInfo) throw (aErr || new Error('Selected trainer not found.'));
-                const { error: insErr } = await supabaseClient.from('super_admin').insert([{
-                    user_name: admInfo.user_name, super_admin_g_id: admInfo.admin_g_id, super_admin_name: admInfo.admin_name,
-                    biz_mail: admInfo.email, contact: admInfo.contact, password: admInfo.password, confirm_password: admInfo.password, department: loggedSuperAdminDept
-                }]);
-                if (insErr) throw insErr;
+                await promoteAdminToSuperAdmin(loggedSuperAdminDept);
             }
 
             if (outAction === 'deactivate') {
@@ -1077,11 +1094,22 @@
 
         if (npw !== cpw) { err.textContent = 'New passwords do not match.'; err.classList.remove('hidden'); return; }
         if (npw.length < 8) { err.textContent = 'New password must be at least 8 characters.'; err.classList.remove('hidden'); return; }
-        if (String(currentSessionUser?.password || '') !== cur) { err.textContent = 'Current password is incorrect.'; err.classList.remove('hidden'); return; }
 
         btn.disabled = true;
-        btn.innerText = 'Updating...';
+        btn.innerText = 'Verifying...';
         try {
+            const { data: liveAcc, error: fetchErr } = await supabaseClient
+                .from('super_admin')
+                .select('super_admin_g_id, password')
+                .eq('super_admin_g_id', currentSessionUser.super_admin_g_id)
+                .maybeSingle();
+            if (fetchErr) throw fetchErr;
+            if (!liveAcc || String(liveAcc.password ?? '') !== cur) {
+                err.textContent = 'Current password is incorrect.';
+                err.classList.remove('hidden');
+                return;
+            }
+            btn.innerText = 'Updating...';
             const { error } = await supabaseClient
                 .from('super_admin')
                 .update({ password: npw, confirm_password: npw })
