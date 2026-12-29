@@ -136,25 +136,103 @@
     if (!s || !nav) return;
     const here = location.pathname.split('/').pop().toLowerCase();
     const svg = d => `<svg class="w-6 h-6 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="${d}"/></svg>`;
-    const label = txt => `<span class="font-medium text-sm opacity-0 group-hover:opacity-100 transition-opacity duration-300 whitespace-nowrap">${txt}</span>`;
+    const label = txt => `<span class="font-medium text-sm opacity-0 group-hover:opacity-100 transition-opacity duration-300 whitespace-nowrap">${esc(txt)}</span>`;
     const row = (attrs, icon, txt, cls) => `<a ${attrs} class="flex items-center space-x-4 p-2.5 rounded-lg transition cursor-pointer ${cls}">${svg(icon)}${label(txt)}</a>`;
     let html = menuFor(s.role).map(([href, key, icon]) => row(`href="${href}"`, icon, t(key), href.toLowerCase() === here ? 'gss-nav-active' : 'gss-nav-link')).join('');
     html += (opts.extra || []).map((x, i) => row(`data-extra="${i}"`, x.icon, x.label, 'gss-nav-link')).join('');
-    html += row('data-act="lang"', I.globe, t('language'), 'gss-nav-link');
+    html += row('data-act="lang" data-lang-toggle', I.globe, t('language'), 'gss-nav-link');
     html += row('data-act="logout"', I.out, t('logout'), 'gss-nav-logout');
     nav.innerHTML = html;
-    nav.addEventListener('click', e => {
-      const a = e.target.closest('a'); if (!a) return;
-      if (a.dataset.act === 'logout') { e.preventDefault(); logout(); }
-      if (a.dataset.act === 'lang') { e.preventDefault(); localStorage.setItem('lms_lang', getLang() === 'en' ? 'si' : 'en'); location.reload(); }
-      if (a.dataset.extra !== undefined) { e.preventDefault(); opts.extra[a.dataset.extra].onClick(); }
+    nav._lmsExtra = opts.extra || [];
+    if (!nav.dataset.lmsBound) {
+      nav.dataset.lmsBound = '1';
+      nav.addEventListener('click', e => {
+        const a = e.target.closest('a'); if (!a) return;
+        if (a.dataset.act === 'logout') { e.preventDefault(); logout(); }
+        if (a.dataset.act === 'lang') {
+          e.preventDefault();
+          if (window.GSS_LANG && typeof window.GSS_LANG.toggle === 'function') window.GSS_LANG.toggle();
+          else { localStorage.setItem('lms_lang', getLang() === 'en' ? 'si' : 'en'); location.reload(); }
+        }
+        if (a.dataset.extra !== undefined && nav._lmsExtra[a.dataset.extra]) { e.preventDefault(); nav._lmsExtra[a.dataset.extra].onClick(); }
+      });
+    }
+  }
+  function postgrestVal(v) {
+    const cleaned = String(v ?? '').trim();
+    return /[,()."']/.test(cleaned) ? `"${cleaned.replace(/"/g, '\\"')}"` : cleaned;
+  }
+  async function purgeOrphanedDataForFreshAccount(gid) {
+    const cleanGid = String(gid ?? '').trim();
+    if (!cleanGid || !window.supabase) return;
+    const db = window.LMS.db;
+    const ops = [
+      db.from('qat_completed_courses').delete().ilike('gid', cleanGid),
+      db.from('qat_quiz_attempts').delete().ilike('gid', cleanGid),
+      db.from('retake_audit_logs').delete().ilike('qat_gid', cleanGid),
+      db.from('user_presence').delete().ilike('gid', cleanGid)
+    ];
+    const results = await Promise.allSettled(ops);
+    results.forEach(r => {
+      if (r.status === 'rejected') console.warn('purgeOrphanedData warning:', r.reason);
+      else if (r.value && r.value.error) console.warn('purgeOrphanedData error:', r.value.error.message);
     });
+  }
+  async function cleanupAccountResidue(role, gid) {
+    const cleanGid = String(gid ?? '').trim();
+    if (!cleanGid || !window.supabase) return;
+    try { await kick(cleanGid); } catch (e) {}
+    if (role === 'qat') {
+      await purgeOrphanedDataForFreshAccount(cleanGid);
+    } else {
+      try { await window.LMS.db.from('user_presence').delete().ilike('gid', cleanGid); } catch (e) {}
+    }
+  }
+  function parseAnswerMap(raw) {
+    if (!raw) return {};
+    let obj = raw;
+    if (typeof obj === 'string') {
+      try { obj = JSON.parse(obj); } catch (e) { return {}; }
+    }
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return {};
+    if (obj.answers && typeof obj.answers === 'object' && !Array.isArray(obj.answers)) {
+      return parseAnswerMap(obj.answers);
+    }
+    const out = {};
+    Object.entries(obj).forEach(([k, v]) => {
+      if (k === 'savedAt') return;
+      if (v != null && String(v).trim() !== '') out[k] = String(v).trim();
+    });
+    return out;
+  }
+  function parseBreakdown(raw) {
+    if (!raw) return [];
+    let val = raw;
+    if (typeof val === 'string') {
+      try { val = JSON.parse(val); } catch (e) { return []; }
+    }
+    return Array.isArray(val) ? val : [];
+  }
+  function resolveOptionKey(rawVal, options) {
+    const val = String(rawVal ?? '').trim();
+    if (!val) return '';
+    const upper = val.toUpperCase();
+    if (['A', 'B', 'C', 'D'].includes(upper)) return upper;
+    if (options) {
+      const low = val.toLowerCase();
+      for (const k of ['A', 'B', 'C', 'D']) {
+        if (options[k] != null && String(options[k]).trim().toLowerCase() === low) return k;
+      }
+    }
+    return upper;
   }
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const round2 = n => Math.round(n * 100) / 100;
   window.LMS = {
     config: { driveApiKey: '' },
-    getSession, hasRole, atLeast, guard, logout, startPresence, stopPresence, kick, renderSidebar, t, getLang, esc, round2, HOME, LEVEL,
+    getSession, hasRole, atLeast, guard, logout, startPresence, stopPresence, kick, renderSidebar, t, getLang, esc, round2,
+    postgrestVal, purgeOrphanedDataForFreshAccount, cleanupAccountResidue, parseAnswerMap, parseBreakdown, resolveOptionKey,
+    HOME, LEVEL,
     get db() { return this._db || (this._db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)); }
   };
   function ensureStylesheet() {
