@@ -538,7 +538,7 @@
     var amGeneral = isGeneralAdmin(role, myDept);
 
     var container = el('div', { id: 'gss-pw-reset-panel' });
-    var anchor = document.querySelector('main') || document.body;
+    var anchor = document.querySelector('main') || document.querySelector('body > div.flex-1') || document.body;
     if (anchor.firstChild) anchor.insertBefore(container, anchor.firstChild);
     else anchor.appendChild(container);
 
