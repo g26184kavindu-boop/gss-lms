@@ -113,14 +113,25 @@
         }
 
         if (currentUserRole === 'qat') {
-            const enrolledList = JSON.parse(localStorage.getItem('gss_enrolled_courses_' + qatGid) || '[]');
+            let enrolledList = [];
+            try {
+                const parsed = JSON.parse(localStorage.getItem('gss_enrolled_courses_' + qatGid) || '[]');
+                if (Array.isArray(parsed)) enrolledList = parsed;
+            } catch (e) {}
             let completedList = [];
             qatStatusMap = new Map();
             try {
-                const doneRes = await supabaseClient.from('qat_completed_courses').select('id, course_id, passed, retake_allowed').eq('gid', qatGid).order('id', { ascending: true });
+                const [doneRes, qatRes] = await Promise.all([
+                    supabaseClient.from('qat_completed_courses').select('id, course_id, passed, retake_allowed').eq('gid', qatGid).order('id', { ascending: true }),
+                    supabaseClient.from('qats').select('registered_via_course').eq('qat_g_id', qatGid).maybeSingle()
+                ]);
                 if (doneRes.data) {
                     completedList = doneRes.data.map(d => String(d.course_id));
                     doneRes.data.forEach(d => qatStatusMap.set(String(d.course_id), d));
+                }
+                if (qatRes?.data?.registered_via_course) {
+                    const regCourse = String(qatRes.data.registered_via_course);
+                    if (!enrolledList.map(String).includes(regCourse)) enrolledList.push(regCourse);
                 }
             } catch (e) {}
             const permittedIds = new Set([...enrolledList.map(String), ...completedList.map(String)]);
@@ -262,6 +273,7 @@
       }
   }
 </script>
+    <script src="lms-calls.js?v=1"></script>
     <script src="lms-lang.js?v=4"></script>
 </body>
 </html>
