@@ -323,10 +323,13 @@
             }
 
             const [admCheck, qatCheck, saCheck] = await Promise.all([
-                supabaseClient.from('admins').select('id').or(`admin_g_id.ilike.${qv(gid)},user_name.ilike.${qv(username)},email.ilike.${qv(email)}`),
-                supabaseClient.from('qats').select('id').or(`qat_g_id.ilike.${qv(gid)},user_name.ilike.${qv(username)},email.ilike.${qv(email)}`),
-                supabaseClient.from('super_admin').select('id').or(`super_admin_g_id.ilike.${qv(gid)},user_name.ilike.${qv(username)},biz_mail.ilike.${qv(email)}`)
+                supabaseClient.from('admins').select('admin_g_id').or(`admin_g_id.ilike.${qv(gid)},user_name.ilike.${qv(username)},email.ilike.${qv(email)}`),
+                supabaseClient.from('qats').select('qat_g_id').or(`qat_g_id.ilike.${qv(gid)},user_name.ilike.${qv(username)},email.ilike.${qv(email)}`),
+                supabaseClient.from('super_admin').select('super_admin_g_id').or(`super_admin_g_id.ilike.${qv(gid)},user_name.ilike.${qv(username)},biz_mail.ilike.${qv(email)}`)
             ]);
+            if (admCheck.error) throw admCheck.error;
+            if (qatCheck.error) throw qatCheck.error;
+            if (saCheck.error) throw saCheck.error;
 
             if ((admCheck.data?.length > 0) || (qatCheck.data?.length > 0) || (saCheck.data?.length > 0)) {
                 btn.disabled = false;
@@ -349,6 +352,7 @@
                 join_date: new Date().toISOString().split('T')[0],
                 profile_picture: '',
                 password: password,
+                confirm_password: confirmPassword,
                 status: isStaffCreator ? 'Active' : 'Pending',
                 ...(effectiveAdmin ? { registered_via_admin: effectiveAdmin } : {}),
                 ...(effectiveDept ? { department: effectiveDept } : {}),
