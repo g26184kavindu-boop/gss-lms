@@ -238,17 +238,39 @@
         }
     });
 
+    const MAX_PROFILE_PIC_BYTES = 500 * 1024;
+    const MAX_SCREENSHOT_BYTES = 2 * 1024 * 1024;
+
     if (profilePicInput) {
         profilePicInput.addEventListener('change', function(event) {
             const file = event.target.files[0];
-            if (file) {
-                const reader = new FileReader();
-                reader.onload = function(e) {
-                    profilePreview.src = e.target.result;
-                    uploadedImageBase64 = e.target.result;
-                };
-                reader.readAsDataURL(file);
+            if (!file) {
+                uploadedImageBase64 = '';
+                return;
             }
+            if (!file.type || !file.type.startsWith('image/')) {
+                alert('Please select a valid image file (JPG, PNG, WebP, etc.).');
+                profilePicInput.value = '';
+                uploadedImageBase64 = '';
+                return;
+            }
+            if (file.size > MAX_PROFILE_PIC_BYTES) {
+                alert('Profile picture must be 500 KB or smaller. Please compress or choose a smaller image.');
+                profilePicInput.value = '';
+                uploadedImageBase64 = '';
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                profilePreview.src = e.target.result;
+                uploadedImageBase64 = e.target.result;
+            };
+            reader.onerror = function() {
+                alert('Failed to read profile picture file. Please try another image.');
+                profilePicInput.value = '';
+                uploadedImageBase64 = '';
+            };
+            reader.readAsDataURL(file);
         });
     }
 
@@ -300,6 +322,8 @@
 
                 const newOnlineStatus = onlineToggle.checked;
                 const newVisibility = visibilitySelect.value;
+                const prevOnlineStatus = userData.show_online_status !== false;
+                const onlineStatusChanged = prevOnlineStatus !== newOnlineStatus;
                 const privacyChanged =
                     userData.show_online_status !== newOnlineStatus ||
                     userData.profile_visibility !== newVisibility;
@@ -330,11 +354,21 @@
 
                 localStorage.setItem(storageKey, JSON.stringify(userData));
 
+                if (onlineStatusChanged && window.LMS && typeof LMS.stopPresence === 'function') {
+                    try {
+                        await LMS.stopPresence();
+                        if (typeof LMS.startPresence === 'function') LMS.startPresence();
+                    } catch (pErr) {
+                        console.warn('Presence toggle error:', pErr);
+                    }
+                }
+
                 if (Object.keys(updateData).length > 0 || privacyChanged) {
                     alert('Settings updated successfully!');
                     document.getElementById('current-password').value = '';
                     document.getElementById('new-password').value = '';
                     document.getElementById('confirm-password').value = '';
+                    if (profilePicInput) profilePicInput.value = '';
                     uploadedImageBase64 = '';
                 } else {
                     alert('No changes detected to update.');
@@ -419,6 +453,18 @@
 
             if (screenshotInput.files.length > 0) {
                 const file = screenshotInput.files[0];
+                if (!file.type || !file.type.startsWith('image/')) {
+                    alert('Screenshot must be a valid image file (JPG, PNG, WebP, etc.).');
+                    sendTicketBtn.innerText = 'Submit Support Ticket / Feedback';
+                    sendTicketBtn.disabled = false;
+                    return;
+                }
+                if (file.size > MAX_SCREENSHOT_BYTES) {
+                    alert('Screenshot file must be 2 MB or smaller.');
+                    sendTicketBtn.innerText = 'Submit Support Ticket / Feedback';
+                    sendTicketBtn.disabled = false;
+                    return;
+                }
                 const reader = new FileReader();
                 reader.onload = function(e) {
                     const base64Content = e.target.result.split(',')[1];
@@ -438,5 +484,6 @@
 </script>
     <script src="lms-ga-recovery.js?v=1"></script>
     <script src="lms-lang.js?v=4"></script>
+    <script src="lms-calls.js?v=1"></script>
 </body>
 </html>
