@@ -101,7 +101,12 @@
 <script>
     const supabaseClient = window.LMS.db;
     const esc = LMS.esc;
-    const qv = LMS.postgrestVal;
+    const qv = (typeof LMS.postgrestVal === 'function')
+        ? LMS.postgrestVal
+        : (v => {
+            const cleaned = String(v ?? '').trim();
+            return /[,()."']/.test(cleaned) ? `"${cleaned.replace(/"/g, '\\"')}"` : cleaned;
+        });
     document.documentElement.style.visibility = 'visible';
 
     let hasGeneralSuperAdmin = false;
