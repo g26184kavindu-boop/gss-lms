@@ -6,6 +6,7 @@
     <title>QAT Details - GSS LMS</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <script src="lms-core.js"></script>
     <script src="lms-auth.js"></script>
     <script>LMS.guard(['admin', 'super_admin']);</script>
@@ -126,7 +127,8 @@
             <button onclick="closeAnswersModal()" class="w-8 h-8 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-600 font-bold text-lg flex items-center justify-center">&times;</button>
         </div>
         <div id="ans-modal-body" class="p-5 overflow-y-auto custom-scroll flex-1 space-y-4"></div>
-        <div class="p-4 border-t border-gray-100 flex justify-end bg-gray-50">
+        <div class="p-4 border-t border-gray-100 flex flex-wrap items-center justify-end gap-2 bg-gray-50">
+            <button id="ans-modal-excel-btn" type="button" onclick="downloadActiveAnswersExcel()" class="hidden px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-sm transition">Download Excel</button>
             <button onclick="closeAnswersModal()" class="px-5 py-2 bg-stone-800 hover:bg-stone-900 text-white text-xs font-semibold rounded-xl transition">Close</button>
         </div>
     </div>
@@ -213,6 +215,13 @@
     let attemptCountsMap = new Map();
     let earliestAttemptDatesMap = new Map();
     let retakeLogKeysSet = new Set();
+    let activeAnswersExportData = null;
+
+    function formatOptionLabel(key, options) {
+        if (!key) return '';
+        const txt = options?.[key];
+        return txt != null && String(txt).trim() !== '' ? `${key}) ${String(txt).trim()}` : key;
+    }
 
     const parseAnswerMap = LMS.parseAnswerMap;
     const parseBreakdown = LMS.parseBreakdown;
@@ -366,12 +375,19 @@
                     }
                     if (!btns) btns = '<span class="text-xs text-stone-400">-</span>';
 
+                    const isPrivate = String(qat.profile_visibility || 'public').toLowerCase() === 'private';
+                    const emailDisplay = isPrivate && !isGeneralAdmin
+                        ? '<span class="italic text-stone-400">Hidden (Private)</span>'
+                        : `${esc(qat.email || '-')}${isPrivate ? ' <span class="ml-1 px-1.5 py-0.5 text-[10px] font-semibold bg-stone-100 text-stone-500 rounded">Private</span>' : ''}`;
+                    const phoneDisplay = isPrivate && !isGeneralAdmin
+                        ? '<span class="italic text-stone-400">Hidden (Private)</span>'
+                        : esc(qat.contact || '-');
                     return `
                         <tr class="hover:bg-gray-50/70 transition border-b border-gray-100">
                             <td class="py-3 px-6 font-mono text-xs font-semibold text-blue-600">${esc(qat.qat_g_id || '-')}</td>
                             <td class="py-3 px-6 font-medium text-stone-900">${esc(qat.name || '-')}</td>
-                            <td class="py-3 px-6 text-stone-500 text-xs">${esc(qat.email || '-')}</td>
-                            <td class="py-3 px-6 text-stone-500 text-xs">${esc(qat.contact || '-')}</td>
+                            <td class="py-3 px-6 text-stone-500 text-xs">${emailDisplay}</td>
+                            <td class="py-3 px-6 text-stone-500 text-xs">${phoneDisplay}</td>
                             <td class="py-3 px-6 text-stone-500 text-xs">${esc(qat.join_date || '-')}</td>
                             <td class="py-3 px-6">${statusBadge}</td>
                             <td class="py-3 px-6 text-center space-x-1 whitespace-nowrap">${btns}</td>
@@ -437,6 +453,9 @@
         if (!r) return;
         const modal = document.getElementById('answers-modal');
         const body = document.getElementById('ans-modal-body');
+        const excelBtn = document.getElementById('ans-modal-excel-btn');
+        activeAnswersExportData = null;
+        if (excelBtn) excelBtn.classList.add('hidden');
         const isRetakePending = r.retake_allowed === true;
         const isFailed = !isRetakePending && (r.passed === false || String(r.status || '').toLowerCase() === 'failed');
 
@@ -514,6 +533,9 @@
                 return;
             }
 
+            activeAnswersExportData = { record: r, questions: quizzes, userAnswers, hasRecordedUserAnswers: hasAns };
+            if (excelBtn) excelBtn.classList.remove('hidden');
+
             let correctCount = 0, wrongCount = 0;
             quizzes.forEach((q, idx) => {
                 const ck = resolveOptionKey(q.answer, q.options);
@@ -568,7 +590,63 @@
             body.innerHTML = `<div class="p-6 bg-rose-50 border border-rose-200 rounded-xl text-center text-sm text-rose-700">${esc(err.message)}</div>`;
         }
     }
-    function closeAnswersModal() { document.getElementById('answers-modal').classList.add('hidden'); }
+    function closeAnswersModal() {
+        document.getElementById('answers-modal').classList.add('hidden');
+        document.getElementById('ans-modal-excel-btn')?.classList.add('hidden');
+        activeAnswersExportData = null;
+    }
+
+    function downloadActiveAnswersExcel() {
+        if (!activeAnswersExportData || typeof XLSX === 'undefined') return;
+        const { record, questions, userAnswers, hasRecordedUserAnswers } = activeAnswersExportData;
+
+        const normMap = new Map();
+        Object.entries(userAnswers || {}).forEach(([k, v]) => normMap.set(String(k).trim().toLowerCase(), String(v ?? '').trim()));
+        const getPickRaw = (qText, idx) => {
+            if (userAnswers[qText] != null && String(userAnswers[qText]).trim() !== '') return String(userAnswers[qText]).trim();
+            const norm = normMap.get(String(qText || '').trim().toLowerCase());
+            if (norm) return norm;
+            return String(userAnswers[String(idx)] ?? userAnswers[`q_${idx}`] ?? '').trim();
+        };
+
+        const overallScore = record.score != null ? `${record.score} / ${record.total_marks ?? '-'}` : '-';
+        const statusText = record.retake_allowed
+            ? 'Retake Pending'
+            : (record.passed === false || String(record.status || '').toLowerCase() === 'failed' ? 'Failed' : 'Passed');
+
+        const baseHeaders = ['QAT G ID', 'QAT Name', 'Course ID', 'Course Name', 'Department', 'Overall Score', 'Status', 'Complete Date'];
+        const row = {
+            'QAT G ID': record.gid || '-',
+            'QAT Name': record.qat_name || 'QAT',
+            'Course ID': record.course_id || '-',
+            'Course Name': record.course_name || '-',
+            'Department': record.department || '-',
+            'Overall Score': overallScore,
+            'Status': statusText,
+            'Complete Date': record.complete_date || '-'
+        };
+
+        const qHeaders = [];
+        questions.forEach((q, idx) => {
+            const correctKey = resolveOptionKey(q.answer, q.options);
+            const correctLabel = correctKey ? formatOptionLabel(correctKey, q.options) : '';
+            const header = correctLabel ? `Q${idx + 1} (Correct: ${correctLabel})` : `Q${idx + 1} Answer`;
+            qHeaders.push(header);
+            const userPick = resolveOptionKey(getPickRaw(q.question, idx), q.options);
+            row[header] = !hasRecordedUserAnswers
+                ? 'Not Recorded'
+                : (userPick ? formatOptionLabel(userPick, q.options) : 'Not Answered');
+        });
+
+        const headers = [...baseHeaders, ...qHeaders];
+        const wb = XLSX.utils.book_new();
+        const ws = XLSX.utils.json_to_sheet([row], { header: headers });
+        ws['!cols'] = headers.map(h => ({ wch: Math.min(45, Math.max(12, String(h).length + 3, String(row[h] ?? '').length + 3)) }));
+        XLSX.utils.book_append_sheet(wb, ws, 'Quiz_Answers');
+        const safeGid = String(record.gid || 'QAT').replace(/[^a-zA-Z0-9_-]/g, '_');
+        const safeCid = String(record.course_id || 'Course').replace(/[^a-zA-Z0-9_-]/g, '_');
+        XLSX.writeFile(wb, `Quiz_Answers_${safeGid}_${safeCid}.xlsx`);
+    }
 
     async function approvePendingQat(qatGid) {
         try {
@@ -777,6 +855,7 @@
         renderQATPage();
     };
 </script>
+    <script src="lms-calls.js?v=1"></script>
     <script src="lms-lang.js?v=4"></script>
 </body>
 </html>
