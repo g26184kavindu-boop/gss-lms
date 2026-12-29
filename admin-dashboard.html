@@ -166,37 +166,9 @@
   const row = html => `<tr class="hover:bg-gray-50/50">${html}</tr>`;
   const empty = (n, m) => `<tr><td colspan="${n}" class="py-6 text-center text-stone-400 text-sm">${m}</td></tr>`;
 
-  function parseAnswerMap(raw) {
-    if (!raw) return {};
-    let obj = raw;
-    if (typeof obj === 'string') {
-      try { obj = JSON.parse(obj); } catch (e) { return {}; }
-    }
-    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return {};
-    if (obj.answers && typeof obj.answers === 'object' && !Array.isArray(obj.answers)) {
-      return parseAnswerMap(obj.answers);
-    }
-    const out = {};
-    Object.entries(obj).forEach(([k, v]) => {
-      if (k === 'savedAt') return;
-      if (v != null && String(v).trim() !== '') out[k] = String(v).trim();
-    });
-    return out;
-  }
-
-  function resolveOptionKey(rawVal, options) {
-    const val = String(rawVal ?? '').trim();
-    if (!val) return '';
-    const upper = val.toUpperCase();
-    if (['A', 'B', 'C', 'D'].includes(upper)) return upper;
-    if (options) {
-      const low = val.toLowerCase();
-      for (const k of ['A', 'B', 'C', 'D']) {
-        if (options[k] != null && String(options[k]).trim().toLowerCase() === low) return k;
-      }
-    }
-    return upper;
-  }
+  const parseAnswerMap = LMS.parseAnswerMap;
+  const parseBreakdown = LMS.parseBreakdown;
+  const resolveOptionKey = LMS.resolveOptionKey;
 
   async function load() {
     const get = async (q, label) => {
@@ -297,8 +269,8 @@
           </div>
         </div>
         <div class="flex items-center gap-2 flex-shrink-0">
-          <button onclick="confirmQatAccount('${esc(q.qat_g_id)}')" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-sm transition">✓ Confirm</button>
-          <button onclick="rejectQatAccount('${esc(q.qat_g_id)}', '${esc(q.name || q.qat_g_id)}')" class="px-4 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold rounded-xl transition">✕ Reject </button>
+          <button data-act="confirm-qat" data-gid="${esc(q.qat_g_id)}" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-sm transition">✓ Confirm</button>
+          <button data-act="reject-qat" data-gid="${esc(q.qat_g_id)}" data-name="${esc(q.name || q.qat_g_id)}" class="px-4 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold rounded-xl transition">✕ Reject</button>
         </div>
       </div>
     `).join('');
@@ -395,7 +367,7 @@
 
       const retakeBtn = r.retake_allowed
         ? `<span class="px-2.5 py-1 text-xs font-semibold bg-emerald-50 text-emerald-700 rounded-lg border border-emerald-200">Retake Allowed</span>`
-        : `<button onclick="grantRetakeByTrainer('${esc(r.id)}', '${esc(r.gid)}', '${esc(r.qat_name || 'QAT')}', '${esc(r.course_id)}', '${esc(r.course_name || '')}')" class="px-2.5 py-1 text-xs font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg transition">Allow Retake</button>`;
+        : `<button data-act="grant-retake" data-id="${esc(r.id)}" data-gid="${esc(r.gid)}" data-name="${esc(r.qat_name || 'QAT')}" data-cid="${esc(r.course_id)}" data-cname="${esc(r.course_name || '')}" class="px-2.5 py-1 text-xs font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg transition">Allow Retake</button>`;
 
       return row(`
         <td class="p-3">
@@ -416,7 +388,7 @@
         <td class="p-3 text-xs text-stone-500">${esc(r.complete_date || '-')}</td>
         <td class="p-3 text-center">
           <div class="inline-flex flex-wrap items-center justify-center gap-1.5">
-            <button onclick="openAnswersModal('${esc(r.id)}')" class="px-2.5 py-1 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition">📝 View Answers</button>
+            <button data-act="view-answers" data-id="${esc(r.id)}" class="px-2.5 py-1 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition">📝 View Answers</button>
             ${retakeBtn}
           </div>
         </td>
@@ -446,19 +418,65 @@
         db.from('qat_quiz_attempts').select('*').eq('gid', String(r.gid)).eq('course_id', String(r.course_id)).order('id', { ascending: false })
       ]);
 
-      const quizzes = Array.isArray(cRes.data?.final_quizzes) ? cRes.data.final_quizzes : [];
-      let userAnswers = parseAnswerMap(r.answers);
-      if (Object.keys(userAnswers).length === 0 && ccRes.data) {
-        userAnswers = parseAnswerMap(ccRes.data.answers ?? ccRes.data.user_answers ?? ccRes.data.selected_answers);
-      }
-      if (Object.keys(userAnswers).length === 0 && attRes.data?.length) {
+      const courseQuizList = Array.isArray(cRes.data?.final_quizzes) ? cRes.data.final_quizzes : [];
+      let breakdown = parseBreakdown(ccRes.data?.quiz_breakdown ?? r.quiz_breakdown);
+      if (breakdown.length === 0 && attRes.data?.length) {
         for (const rowItem of attRes.data) {
-          const parsed = parseAnswerMap(rowItem.answers ?? rowItem.user_answers ?? rowItem.selected_answers);
-          if (Object.keys(parsed).length > 0) { userAnswers = parsed; break; }
+          const attBd = parseBreakdown(rowItem.quiz_breakdown);
+          if (attBd.length > 0) { breakdown = attBd; break; }
         }
       }
-      if (Object.keys(userAnswers).length === 0) {
-        userAnswers = parseAnswerMap(localStorage.getItem(`gss_quiz_answers_${r.gid}_${r.course_id}`));
+
+      let quizzes = [];
+      let userAnswers = {};
+      let hasAns = false;
+
+      if (breakdown.length > 0) {
+        quizzes = breakdown.map((b, idx) => {
+          const qTextLow = String(b.question || '').trim().toLowerCase();
+          const matchedQ = courseQuizList.find(cq => String(cq.question || '').trim().toLowerCase() === qTextLow) || courseQuizList[idx];
+          return {
+            question: b.question || matchedQ?.question || '',
+            image_url: b.image_url || matchedQ?.image_url || '',
+            options: b.options || matchedQ?.options || { A: '', B: '', C: '', D: '' },
+            answer: b.correct_answer || matchedQ?.answer || '',
+            marks: b.marks ?? matchedQ?.marks
+          };
+        });
+        breakdown.forEach((b, idx) => {
+          const pick = String(b.student_answer ?? b.selected_answer ?? b.user_answer ?? b.picked ?? b.chosen_answer ?? '').trim();
+          if (pick) {
+            if (b.question) userAnswers[b.question] = pick;
+            userAnswers[String(idx)] = pick;
+          }
+        });
+        if (Object.keys(userAnswers).length === 0) {
+          let extra = parseAnswerMap(r.answers ?? ccRes.data?.answers ?? ccRes.data?.user_answers ?? ccRes.data?.selected_answers);
+          if (Object.keys(extra).length === 0 && attRes.data?.length) {
+            for (const rowItem of attRes.data) {
+              const p = parseAnswerMap(rowItem.answers ?? rowItem.user_answers ?? rowItem.selected_answers);
+              if (Object.keys(p).length > 0) { extra = p; break; }
+            }
+          }
+          Object.assign(userAnswers, extra);
+        }
+        hasAns = true;
+      } else {
+        quizzes = courseQuizList;
+        userAnswers = parseAnswerMap(r.answers);
+        if (Object.keys(userAnswers).length === 0 && ccRes.data) {
+          userAnswers = parseAnswerMap(ccRes.data.answers ?? ccRes.data.user_answers ?? ccRes.data.selected_answers);
+        }
+        if (Object.keys(userAnswers).length === 0 && attRes.data?.length) {
+          for (const rowItem of attRes.data) {
+            const parsed = parseAnswerMap(rowItem.answers ?? rowItem.user_answers ?? rowItem.selected_answers);
+            if (Object.keys(parsed).length > 0) { userAnswers = parsed; break; }
+          }
+        }
+        if (Object.keys(userAnswers).length === 0) {
+          userAnswers = parseAnswerMap(localStorage.getItem(`gss_quiz_answers_${r.gid}_${r.course_id}`));
+        }
+        hasAns = Object.keys(userAnswers).length > 0;
       }
 
       const normMap = new Map();
@@ -469,8 +487,6 @@
         if (norm) return norm;
         return String(userAnswers[String(idx)] ?? userAnswers[`q_${idx}`] ?? '').trim();
       };
-
-      const hasAns = Object.keys(userAnswers).length > 0;
       if (!quizzes.length) {
         body.innerHTML = '<div class="p-6 bg-stone-50 rounded-xl border text-center text-sm text-stone-500">Quiz No questions were found.</div>';
         return;
@@ -533,7 +549,7 @@
   function closeAnswersModal() { document.getElementById('answers-modal').classList.add('hidden'); }
 
   async function grantRetakeByTrainer(recordId, qatGid, qatName, courseId, courseName) {
-    if (!confirm(`QAT (${qatName} - ${qatGid}) හට මෙම Course (${courseId}) Are you authorized to grant permission for a retake?\n\nThis action has been recorded in the general administrator's audit report.`)) return;
+    if (!confirm(`Are you sure you want to allow QAT (${qatName} - ${qatGid}) to retake course (${courseId})?\n\nThis action will be recorded in the Super Admin audit report.`)) return;
     try {
       const { error: updErr } = await db.from('qat_completed_courses').update({ retake_allowed: true, passed: false }).eq('id', recordId);
       if (updErr) throw updErr;
@@ -553,8 +569,11 @@
   }
 
   function exportToExcel() {
-    if (!done.length) return alert('No performance records available to export.');
-    const rows = done.map(r => {
+    const fq = document.getElementById('f-qat')?.value.trim() || '';
+    const fc = document.getElementById('f-course')?.value.trim() || '';
+    const filtered = done.filter(d => (!fq || String(d.gid) === fq) && (!fc || String(d.course_id) === fc));
+    if (!filtered.length) return alert('No performance records available to export.');
+    const rows = filtered.map(r => {
       const n = attempts.filter(a => String(a.gid) === String(r.gid) && String(a.course_id) === String(r.course_id)).length;
       const isRetake = isRetakeRecord(r, n);
       return {
@@ -574,6 +593,18 @@
     XLSX.writeFile(wb, `Trainer_${myGid}_QAT_Scores.xlsx`);
   }
 
+  document.getElementById('pending-qats-list')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-act]');
+    if (!btn) return;
+    if (btn.dataset.act === 'confirm-qat') confirmQatAccount(btn.dataset.gid);
+    else if (btn.dataset.act === 'reject-qat') rejectQatAccount(btn.dataset.gid, btn.dataset.name);
+  });
+  document.getElementById('perf-tbody')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-act]');
+    if (!btn) return;
+    if (btn.dataset.act === 'view-answers') openAnswersModal(btn.dataset.id);
+    else if (btn.dataset.act === 'grant-retake') grantRetakeByTrainer(btn.dataset.id, btn.dataset.gid, btn.dataset.name, btn.dataset.cid, btn.dataset.cname);
+  });
   document.getElementById('f-qat')?.addEventListener('change', renderPerf);
   document.getElementById('f-course')?.addEventListener('change', renderPerf);
   load();
