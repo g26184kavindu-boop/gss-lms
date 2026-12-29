@@ -107,19 +107,44 @@
             const cleaned = String(v ?? '').trim();
             return /[,()."']/.test(cleaned) ? `"${cleaned.replace(/"/g, '\\"')}"` : cleaned;
         });
-    document.documentElement.style.visibility = 'visible';
 
     let hasGeneralSuperAdmin = false;
     let availableDepartments = ['Training', 'HR', 'QA', 'Operations'];
 
+    async function verifyBootstrapAccess() {
+        let creds = null;
+        try { creds = JSON.parse(sessionStorage.getItem('lms_bootstrap') || 'null'); } catch (_) {}
+        if (!creds || !creds.u || !creds.p) {
+            alert('අවසර නැත: මෙම පිටුවට පිවිසිය හැක්කේ Bootstrap login හරහා පමණි.');
+            window.location.replace('index.html');
+            return false;
+        }
+        try {
+            const { data: ok, error } = await supabaseClient.rpc('check_bootstrap', { p_user: creds.u, p_pass: creds.p });
+            if (error || ok !== true) {
+                sessionStorage.removeItem('lms_bootstrap');
+                alert('Bootstrap session එක අවලංගුයි. කරුණාකර නැවත login වන්න.');
+                window.location.replace('index.html');
+                return false;
+            }
+            document.documentElement.style.visibility = 'visible';
+            return true;
+        } catch (err) {
+            alert('Verification error: ' + (err.message || 'Unable to verify access.'));
+            window.location.replace('index.html');
+            return false;
+        }
+    }
+
     async function initDepartments() {
         try {
-            const { data: gData } = await supabaseClient
+            const { data: gData, error: gErr } = await supabaseClient
                 .from('super_admin')
-                .select('id')
+                .select('super_admin_g_id')
                 .eq('department', 'General');
+            if (gErr) console.warn('General SA check error:', gErr.message);
 
-            hasGeneralSuperAdmin = gData && gData.length > 0;
+            hasGeneralSuperAdmin = Boolean(gData && gData.length > 0);
 
             const { data: deptData, error: deptErr } = await supabaseClient
                 .from('departments')
@@ -236,7 +261,10 @@
         }
     }
 
-    document.addEventListener('DOMContentLoaded', initDepartments);
+    document.addEventListener('DOMContentLoaded', async () => {
+        const ok = await verifyBootstrapAccess();
+        if (ok) await initDepartments();
+    });
 
     document.getElementById('super-admin-form').addEventListener('submit', async function(e) {
         e.preventDefault();
@@ -269,10 +297,13 @@
 
         try {
             const [saCheck, admCheck, qatCheck] = await Promise.all([
-                supabaseClient.from('super_admin').select('id').or(`super_admin_g_id.ilike.${qv(gid)},user_name.ilike.${qv(username)},biz_mail.ilike.${qv(email)}`),
-                supabaseClient.from('admins').select('id').or(`admin_g_id.ilike.${qv(gid)},user_name.ilike.${qv(username)},email.ilike.${qv(email)}`),
-                supabaseClient.from('qats').select('id').or(`qat_g_id.ilike.${qv(gid)},user_name.ilike.${qv(username)},email.ilike.${qv(email)}`)
+                supabaseClient.from('super_admin').select('super_admin_g_id').or(`super_admin_g_id.ilike.${qv(gid)},user_name.ilike.${qv(username)},biz_mail.ilike.${qv(email)}`),
+                supabaseClient.from('admins').select('admin_g_id').or(`admin_g_id.ilike.${qv(gid)},user_name.ilike.${qv(username)},email.ilike.${qv(email)}`),
+                supabaseClient.from('qats').select('qat_g_id').or(`qat_g_id.ilike.${qv(gid)},user_name.ilike.${qv(username)},email.ilike.${qv(email)}`)
             ]);
+            if (saCheck.error) throw saCheck.error;
+            if (admCheck.error) throw admCheck.error;
+            if (qatCheck.error) throw qatCheck.error;
 
             if ((saCheck.data?.length > 0) || (admCheck.data?.length > 0) || (qatCheck.data?.length > 0)) {
                 btn.disabled = false;
@@ -281,7 +312,8 @@
             }
 
             if (dept === 'General') {
-                const { data: gCheck } = await supabaseClient.from('super_admin').select('id').eq('department', 'General');
+                const { data: gCheck, error: gCheckErr } = await supabaseClient.from('super_admin').select('super_admin_g_id').eq('department', 'General');
+                if (gCheckErr) throw gCheckErr;
                 if (gCheck && gCheck.length > 0) {
                     btn.disabled = false;
                     btn.innerText = 'Register Super Admin';
@@ -303,11 +335,13 @@
                 department: dept,
                 contact: tel,
                 password: pwd,
-                confirm_password: confirmPwd
+                confirm_password: confirmPwd,
+                status: 'Active'
             }]);
 
             if (insErr) throw insErr;
 
+            sessionStorage.removeItem('lms_bootstrap');
             alert(`Super Admin (${dept} Scope) registered successfully! Please login with your credentials.`);
             window.location.href = 'index.html';
         } catch (err) {
