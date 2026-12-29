@@ -376,9 +376,9 @@
                     <td class="py-3 px-6 text-stone-700 text-xs font-medium">${esc(member.department)} Dept</td>
                     <td class="py-3 px-6">${statusBadge}</td>
                     <td class="py-3 px-6 text-center space-x-1 whitespace-nowrap">
-                        <button onclick="editMember('${esc(member.gid)}')" class="text-blue-600 hover:text-blue-800 text-xs font-semibold px-2.5 py-1 bg-blue-50 hover:bg-blue-100 rounded-lg transition">Edit</button>
-                        <button onclick="toggleMemberStatus('${esc(member.gid)}', '${esc(member.status)}', '${esc(member.table)}')" class="${toggleColor} text-xs font-semibold px-2.5 py-1 rounded-lg transition">${toggleLabel}</button>
-                        <button onclick="deleteMember('${esc(member.gid)}', '${esc(member.name)}', '${esc(member.table)}')" class="text-rose-600 hover:text-rose-800 text-xs font-semibold px-2.5 py-1 bg-rose-50 hover:bg-rose-100 rounded-lg transition">Delete</button>
+                        <button data-act="edit" data-gid="${esc(member.gid)}" class="text-blue-600 hover:text-blue-800 text-xs font-semibold px-2.5 py-1 bg-blue-50 hover:bg-blue-100 rounded-lg transition">Edit</button>
+                        <button data-act="toggle" data-gid="${esc(member.gid)}" data-status="${esc(member.status)}" data-table="${esc(member.table)}" class="${toggleColor} text-xs font-semibold px-2.5 py-1 rounded-lg transition">${toggleLabel}</button>
+                        <button data-act="delete" data-gid="${esc(member.gid)}" data-name="${esc(member.name)}" data-table="${esc(member.table)}" class="text-rose-600 hover:text-rose-800 text-xs font-semibold px-2.5 py-1 bg-rose-50 hover:bg-rose-100 rounded-lg transition">Delete</button>
                     </td>
                 </tr>
             `;
@@ -468,7 +468,25 @@
         saveBtn.innerText = isEditing ? 'Updating...' : 'Saving...';
 
         try {
+            const qv = LMS.postgrestVal;
             if (isEditing) {
+                const editUsername = document.getElementById('admin-user-name').value.trim();
+                const origLow = originalGid.toLowerCase();
+                const [admChk, qatChk, saChk] = await Promise.all([
+                    supabaseClient.from('admins').select('admin_g_id').or(`user_name.ilike.${qv(editUsername)},email.ilike.${qv(email)}`),
+                    supabaseClient.from('qats').select('qat_g_id').or(`user_name.ilike.${qv(editUsername)},email.ilike.${qv(email)}`),
+                    supabaseClient.from('super_admin').select('super_admin_g_id').or(`user_name.ilike.${qv(editUsername)},biz_mail.ilike.${qv(email)}`)
+                ]);
+                if (admChk.error) throw admChk.error;
+                if (qatChk.error) throw qatChk.error;
+                if (saChk.error) throw saChk.error;
+                const hasDup = (admChk.data || []).some(x => String(x.admin_g_id || '').trim().toLowerCase() !== origLow)
+                    || (qatChk.data || []).some(x => String(x.qat_g_id || '').trim().toLowerCase() !== origLow)
+                    || (saChk.data || []).some(x => String(x.super_admin_g_id || '').trim().toLowerCase() !== origLow);
+                if (hasDup) {
+                    throw new Error('මෙම Username හෝ Email එක වෙනත් ගිණුමක දැනටමත් භාවිතයේ පවතී.');
+                }
+
                 if (targetTable === 'super_admin') {
                     const updateData = {
                         user_name: document.getElementById('admin-user-name').value.trim(),
@@ -504,10 +522,13 @@
                 if (!password) throw new Error("Password is required for new registration.");
 
                 const [admCheck, qatCheck, saCheck] = await Promise.all([
-                    supabaseClient.from('admins').select('id').or(`admin_g_id.ilike.${newGid},user_name.ilike.${newUsername},email.ilike.${email}`),
-                    supabaseClient.from('qats').select('id').or(`qat_g_id.ilike.${newGid},user_name.ilike.${newUsername},email.ilike.${email}`),
-                    supabaseClient.from('super_admin').select('id').or(`super_admin_g_id.ilike.${newGid},user_name.ilike.${newUsername},biz_mail.ilike.${email}`)
+                    supabaseClient.from('admins').select('admin_g_id').or(`admin_g_id.ilike.${qv(newGid)},user_name.ilike.${qv(newUsername)},email.ilike.${qv(email)}`),
+                    supabaseClient.from('qats').select('qat_g_id').or(`qat_g_id.ilike.${qv(newGid)},user_name.ilike.${qv(newUsername)},email.ilike.${qv(email)}`),
+                    supabaseClient.from('super_admin').select('super_admin_g_id').or(`super_admin_g_id.ilike.${qv(newGid)},user_name.ilike.${qv(newUsername)},biz_mail.ilike.${qv(email)}`)
                 ]);
+                if (admCheck.error) throw admCheck.error;
+                if (qatCheck.error) throw qatCheck.error;
+                if (saCheck.error) throw saCheck.error;
 
                 if ((admCheck.data?.length > 0) || (qatCheck.data?.length > 0) || (saCheck.data?.length > 0)) {
                     throw new Error(`මෙම G ID (${newGid}), Username හෝ Email එක දැනටමත් භාවිතයේ පවතී.`);
@@ -604,6 +625,13 @@
     document.addEventListener("DOMContentLoaded", function() {
         LMS.renderSidebar();
         applyScopeUI();
+        document.getElementById('admin-table-body')?.addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-act]');
+            if (!btn) return;
+            if (btn.dataset.act === 'edit') editMember(btn.dataset.gid);
+            else if (btn.dataset.act === 'toggle') toggleMemberStatus(btn.dataset.gid, btn.dataset.status, btn.dataset.table);
+            else if (btn.dataset.act === 'delete') deleteMember(btn.dataset.gid, btn.dataset.name, btn.dataset.table);
+        });
         updateDashboard();
     });
 </script>
