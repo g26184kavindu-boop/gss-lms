@@ -1,7 +1,8 @@
 (function () {
   'use strict';
 
-  var STORAGE_KEY = 'gss_lms_lang';
+  var STORAGE_KEY = 'lms_lang';
+  var LEGACY_KEY = 'gss_lms_lang';
   var DEFAULT_LANG = 'en';
 
   var EN_TO_SI = {
@@ -31,10 +32,14 @@
     // Dashboards & KPI cards
     'General Admin Dashboard': 'ප්‍රධාන පරිපාලක පුවරුව',
     'Department Head Dashboard': 'දෙපාර්තමේන්තු ප්‍රධානී පුවරුව',
+    'Head Portal Dashboard': 'ප්‍රධානී පුවරුව',
     'Department Courses': 'දෙපාර්තමේන්තු පාඨමාලා',
     'Department Trainers': 'දෙපාර්තමේන්තු පුහුණුකරුවන්',
     'Enrolled QATs': 'ලියාපදිංචි QATs',
     'Completed Courses': 'සම්පූර්ණ කළ පාඨමාලා',
+    'Total Courses': 'මුළු පාඨමාලා',
+    'Total Trainers': 'මුළු පුහුණුකරුවන්',
+    'Total QATs': 'මුළු QATs',
     'My Courses': 'මගේ පාඨමාලා',
     'My QATs Performance': 'මගේ QAT වරුන්ගේ ප්‍රගතිය',
     'View Courses': 'පාඨමාලා බලන්න',
@@ -51,11 +56,22 @@
     'QATs Online': 'Online QATs',
     'Just now': 'දැන්ම',
     'Realtime: Shows logins and removes logouts in real time': 'සජීවී: login වූ ගමන් පෙනේ, logout වූ ගමන් අයින් වේ',
+    'Realtime: appears immediately on login, clears on logout': 'සජීවී: login වූ ගමන් පෙනේ, logout වූ ගමන් අයින් වේ',
     'No active members online': 'දැනට කිසිවෙකු online නොමැත',
     'No active members online right now.': 'දැනට කිසිවෙකු online නොමැත.',
     'No users are currently online.': 'දැනට Online සිටින පරිශීලකයින් කිසිවෙකු නොමැත.',
     'Course Retake Audit Log': 'Course Retake විශේෂ අවසර වාර්තාව',
     'Live record of all Course Retake approvals granted by Department Heads and Trainers for QATs.': 'Department Heads සහ Trainers විසින් QAT ලාට Course Retake කිරීමට ලබා දුන් සියලු අවසරයන්ගේ සජීවී වාර්තාව.',
+    'Live log of all course retake permissions granted to QATs by Department Heads and Trainers.': 'Department Heads සහ Trainers විසින් QAT ලාට Course Retake කිරීමට ලබා දුන් සියලු අවසරයන්ගේ සජීවී වාර්තාව.',
+    'No trainer accounts found': 'කිසිදු Trainer ගිණුමක් හමු නොවීය',
+    'No trainer accounts found.': 'කිසිදු Trainer ගිණුමක් හමු නොවීය.',
+    'No QAT accounts found': 'කිසිදු QAT ගිණුමක් හමු නොවීය',
+    'No QAT accounts found.': 'කිසිදු QAT ගිණුමක් හමු නොවීය.',
+    'No retake audit logs recorded yet.': 'තවමත් Retake අවසර වාර්තා නොමැත.',
+    'No courses found.': 'කිසිදු පාඨමාලාවක් හමු නොවීය.',
+    'No data found.': 'දත්ත හමු නොවීය.',
+
+    // Common Buttons & Labels
     'Confirm': 'තහවුරු කරන්න',
     'Reject': 'ප්‍රතික්ෂේප කරන්න',
     'Approve': 'අනුමත කරන්න',
@@ -63,30 +79,55 @@
     'Cancel': 'අවලංගු කරන්න',
     'Save': 'සුරකින්න',
     'Save Changes': 'වෙනස්කම් සුරකින්න',
+    'Saving...': 'සුරැකෙමින් පවතී...',
+    'Loading...': 'පූරණය වෙමින් පවතී...',
+    'Processing...': 'සකසමින් පවතී...',
+    'Done': 'අවසන්',
     'Close': 'වසන්න',
     'Delete': 'මකන්න',
     'Edit': 'සංස්කරණය',
     'View': 'බලන්න',
     'Search': 'සොයන්න',
+    'Apply Filter': 'Filter යොදන්න',
+    'Reset Filters': 'Filters ඉවත් කරන්න',
     'Actions': 'ක්‍රියා',
+    'Action': 'ක්‍රියාව',
     'Status': 'තත්ත්වය',
     'Active': 'සක්‍රීය',
     'Pending': 'අනුමැතිය බලාපොරොත්තුවෙන්',
+    'Retake Pending': 'Retake බලාපොරොත්තුවෙන්',
+    'Disabled': 'අක්‍රීයයි',
     'Passed': 'සමත්',
     'Failed': 'අසමත්',
     'Completed': 'සම්පූර්ණයි',
+    'Online': 'Online',
+    'Offline': 'Offline',
     'Online Since': 'Online සිටින වේලාව',
     'Call': 'ඇමතුම',
     'Calls': 'ඇමතුම්',
     'Department': 'දෙපාර්තමේන්තුව',
     'Name': 'නම',
     'Full Name': 'සම්පූර්ණ නම',
+    'Email': 'විද්‍යුත් තැපෑල',
+    'Username': 'පරිශීලක නම',
+    'Password': 'මුරපදය',
     'Role': 'තනතුර',
     'Score': 'ලකුණු',
     'Course': 'පාඨමාලාව',
     'Date / Time': 'දිනය / වේලාව',
     'Granted By (Head / Trainer)': 'අවසර දුන්නේ (ප්‍රධානී / පුහුණුකරු)',
     'QAT G ID & Name': 'QAT G ID සහ නම',
+    'Next →': 'ඊළඟ →',
+    '← Back': '← ආපසු',
+    'Start Learning →': 'ඉගෙනීම අරඹන්න →',
+    'Submit Quiz ✓': 'Quiz Submit කරන්න ✓',
+    'Go to Dashboard': 'උපකරණ පුවරුවට යන්න',
+    'Back to Courses': 'පාඨමාලා වෙත ආපසු',
+    'Login': 'පිවිසෙන්න',
+    'Sign up': 'ලියාපදිංචි වන්න',
+    'Forgot Password?': 'මුරපදය අමතකද?',
+    'Correct': 'නිවැරදි',
+    'Wrong': 'වැරදි',
 
     // Courses, Add Course & Learning Flow
     'The video pauses at the configured timestamp and asks questions.': 'Pause timestamp එකේදී video එක නතර වී ප්‍රශ්න අසයි.',
@@ -129,7 +170,6 @@
   };
 
   var MIXED_TO_EN = {
-    // Screenshots & Dashboard mixed strings
     'Realtime: login වූ ගමන් පෙනේ, logout වූ ගමන් අයින් වේ': 'Realtime: Shows logins and removes logouts in real time',
     'සජීවී: login වූ ගමන් පෙනේ, logout වූ ගමන් අයින් වේ': 'Realtime: Shows logins and removes logouts in real time',
     'දැන් කිසිවෙකු online නෑ (No active members online)': 'No active members online',
@@ -138,8 +178,6 @@
     'දැනට Online සිටින පරිශීලකයින් කිසිවෙකු නොමැත.': 'No users are currently online.',
     'Pause timestamp එකේදී video එක නතර වී ප්‍රශ්න අසයි.': 'The video pauses at the configured timestamp and asks questions.',
     'ප්‍රශ්නයට අදාළව පින්තූර (Images) එක් කළ හැක.': 'You can attach images relevant to the question.',
-
-    // Course Learning Flow HTML strings
     'පාඨමාලාව දැනටමත් අවසන් කර ඇත (Course Completed / Attempted)': 'Course Completed / Attempted',
     '📖 Review Video / PDF (Quiz නොමැතිව නරඹන්න)': '📖 Review Video / PDF (No Quiz)',
     '📖 Review Mode: ඔබ මෙම පාඨමාලාව සමත් වී ඇති බැවින් නැවත මතක් කර ගැනීම සඳහා Video සහ PDF නිදහසේ නැරඹිය හැක (Video Quizzes හෝ Final Quiz නොපැමිණේ).': '📖 Review Mode: Since you have passed this course, you can freely review the Video and PDF (no video quizzes or final quiz).',
@@ -180,7 +218,6 @@
     'අසමත් වී ඇත (Failed)': 'Failed'
   };
 
-  // Fallback fragment replacements for split inline text nodes inside <b>...</b>
   var MIXED_NODE_FRAGMENTS = [
     ['▶ වීඩියෝව නැරඹීමට', '▶ Press'],
     ['බොත්තම ඔබන්න (', 'to watch the video ('],
@@ -194,10 +231,12 @@
     ['අවහිර කර ඇත.', 'are locked.']
   ];
 
-  // Build reverse SI -> EN map automatically
+  // Case-insensitive EN -> SI map + reverse SI -> EN map
+  var EN_TO_SI_LOWER = {};
   var SI_TO_EN = {};
   Object.keys(EN_TO_SI).forEach(function (en) {
     var si = EN_TO_SI[en];
+    EN_TO_SI_LOWER[en.toLowerCase()] = si;
     if (!SI_TO_EN[si]) SI_TO_EN[si] = en;
   });
   Object.keys(MIXED_TO_EN).forEach(function (mixed) {
@@ -205,9 +244,14 @@
   });
 
   var SI_PATTERNS = [
-    [/^(\d+) min ago$/, function (m) { return 'විනාඩි ' + m + ' කට පෙර'; }],
-    [/^Scope: All Departments \(General Admin\)$/, function () { return 'විෂය පථය: සියලුම දෙපාර්තමේන්තු (General Admin)'; }],
-    [/^Scope: (.+) Department$/, function (d) { return 'විෂය පථය: ' + d + ' දෙපාර්තමේන්තුව'; }],
+    [/^(\d+) min ago$/i, function (m) { return 'විනාඩි ' + m + ' කට පෙර'; }],
+    [/^Scope: All Departments \(General Admin\)$/i, function () { return 'විෂය පථය: සියලුම දෙපාර්තමේන්තු (General Admin)'; }],
+    [/^Scope: (.+) Department Head$/i, function (d) { return 'විෂය පථය: ' + d + ' දෙපාර්තමේන්තු ප්‍රධානී'; }],
+    [/^Scope: (.+) Department$/i, function (d) { return 'විෂය පථය: ' + d + ' දෙපාර්තමේන්තුව'; }],
+    [/^(.+) Head Dashboard$/i, function (d) { return d + ' ප්‍රධානී පුවරුව'; }],
+    [/^Department: (.+)$/i, function (d) { return 'දෙපාර්තමේන්තුව: ' + d; }],
+    [/^Lesson: (.+)$/i, function (l) { return 'පාඩම: ' + l; }],
+    [/^Step (\d+) \/ (\d+)$/i, function (a, b) { return 'පියවර ' + a + ' / ' + b; }],
     [/^You have (\d+) unanswered question\(s\)\. Do you want to submit your quiz\?$/, function (n) { return 'පිළිතුරු නොදුන් ප්‍රශ්න ' + n + 'ක් ඇත. ඔබගේ Quiz එක Submit කිරීමට අවශ්‍යද?'; }],
     [/^Access denied: This course does not belong to the (.+) Department\.$/, function (d) { return 'අවසර නැත: මෙම පාඨමාලාව ' + d + ' Department එකට අයත් නොවේ.'; }]
   ];
@@ -232,7 +276,7 @@
 
   function getLang() {
     try {
-      var v = localStorage.getItem(STORAGE_KEY);
+      var v = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_KEY);
       return v === 'si' ? 'si' : DEFAULT_LANG;
     } catch (e) {
       return DEFAULT_LANG;
@@ -241,15 +285,65 @@
 
   function setLang(lang) {
     var next = lang === 'si' ? 'si' : 'en';
-    try { localStorage.setItem(STORAGE_KEY, next); } catch (e) {}
+    try {
+      localStorage.setItem(STORAGE_KEY, next);
+      localStorage.setItem(LEGACY_KEY, next);
+    } catch (e) {}
     applyLanguage(next);
+  }
+
+  function isLangToggle(el) {
+    if (!el || el.nodeType !== 1) return false;
+    if (el.id === 'language') return true;
+    var href = el.getAttribute && el.getAttribute('href');
+    if (href === '#language' || (href && href.slice(-9) === '#language')) return true;
+    if (el.hasAttribute && (el.hasAttribute('data-lang-toggle') || el.getAttribute('data-action') === 'toggle-lang')) return true;
+    return false;
+  }
+
+  function findLangToggleFromTarget(target) {
+    var el = target && target.nodeType === 1 ? target : target && target.parentElement;
+    while (el) {
+      if (isLangToggle(el)) return el;
+      // Fallback: sidebar/nav link or button whose exact label is සිංහල or English
+      if (el.tagName === 'A' || el.tagName === 'BUTTON') {
+        var label = (el.textContent || '').trim();
+        if (label === 'සිංහල' || label === 'English') {
+          var parent = el.parentElement;
+          while (parent) {
+            if (parent.tagName === 'NAV' || parent.tagName === 'ASIDE' || parent.tagName === 'HEADER' || (parent.id && parent.id.indexOf('sidebar') !== -1)) {
+              return el;
+            }
+            parent = parent.parentElement;
+          }
+        }
+      }
+      el = el.parentElement;
+    }
+    return null;
+  }
+
+  function updateToggleButtons(lang) {
+    if (!document.querySelectorAll) return;
+    var nodes = document.querySelectorAll('#language, a[href="#language"], a[href$="#language"], [data-lang-toggle], [data-action="toggle-lang"]');
+    var label = lang === 'si' ? 'English' : 'සිංහල';
+    for (var i = 0; i < nodes.length; i++) {
+      var btn = nodes[i];
+      var span = btn.querySelector ? btn.querySelector('span') : null;
+      if (span) {
+        if (span.textContent !== label) span.textContent = label;
+      } else if (btn.textContent !== label) {
+        btn.textContent = label;
+      }
+      if (btn.setAttribute) btn.setAttribute('title', label);
+    }
   }
 
   function isSkipped(node) {
     var el = node && node.nodeType === 1 ? node : node && node.parentElement;
     while (el) {
       if (SKIP_TAGS[el.tagName]) return true;
-      if (el.id === 'language' || (el.hasAttribute && el.hasAttribute('data-no-translate'))) return true;
+      if (isLangToggle(el) || (el.hasAttribute && el.hasAttribute('data-no-translate'))) return true;
       el = el.parentElement;
     }
     return false;
@@ -264,6 +358,8 @@
 
     if (lang === 'si') {
       if (EN_TO_SI[core]) return lead + EN_TO_SI[core] + trail;
+      var lower = EN_TO_SI_LOWER[core.toLowerCase()];
+      if (lower) return lead + lower + trail;
       for (var i = 0; i < SI_PATTERNS.length; i++) {
         var m = core.match(SI_PATTERNS[i][0]);
         if (m) return lead + SI_PATTERNS[i][1].apply(null, m.slice(1)) + trail;
@@ -271,7 +367,6 @@
       return raw;
     }
 
-    // English mode: reverse any Sinhala / mixed text cleanly
     if (SI_TO_EN[core]) return lead + SI_TO_EN[core] + trail;
     for (var j = 0; j < MIXED_TO_EN_PATTERNS.length; j++) {
       var mm = core.match(MIXED_TO_EN_PATTERNS[j][0]);
@@ -297,7 +392,6 @@
     if (!el.children || el.children.length === 0) return false;
     if (isSkipped(el)) return false;
 
-    // Only allow pure text + simple inline formatting tags (b/strong/i/em/u) with NO id and NO nested children
     for (var i = 0; i < el.children.length; i++) {
       var ch = el.children[i];
       if (!SAFE_INLINE_CHILDREN[ch.tagName]) return false;
@@ -398,18 +492,12 @@
     try {
       document.documentElement.lang = lang === 'si' ? 'si' : 'en';
       if (document.body) walk(document.body, lang);
-      // Update sidebar toggle label if present
-      var langBtn = document.getElementById('language');
-      if (langBtn) {
-        var span = langBtn.querySelector('span') || langBtn;
-        span.textContent = lang === 'si' ? 'English' : 'සිංහල';
-      }
+      updateToggleButtons(lang);
     } finally {
       applying = false;
     }
   }
 
-  // Wrap alert / confirm safely so popup messages also follow the selected language
   var origAlert = window.alert ? window.alert.bind(window) : null;
   var origConfirm = window.confirm ? window.confirm.bind(window) : null;
   if (origAlert) {
@@ -425,7 +513,27 @@
     };
   }
 
-  // Ensure dynamic title tooltips translate on hover too
+  // Capture-phase delegated click handler: works for #language, a[href="#language"], dynamic sidebars, and prevents double-toggle
+  document.addEventListener('click', function (e) {
+    var toggle = findLangToggleFromTarget(e.target);
+    if (!toggle) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+    var next = getLang() === 'si' ? 'en' : 'si';
+    setLang(next);
+  }, true);
+
+  // Sync across tabs if localStorage changes
+  if (window.addEventListener) {
+    window.addEventListener('storage', function (e) {
+      if (e && (e.key === STORAGE_KEY || e.key === LEGACY_KEY)) {
+        applyLanguage(getLang());
+      }
+    });
+  }
+
+  // Translate dynamic title tooltips on hover too
   document.addEventListener('pointerenter', function (e) {
     if (e.target && e.target.nodeType === 1 && e.target.hasAttribute && e.target.hasAttribute('title')) {
       translateAttrs(e.target, getLang());
@@ -434,14 +542,7 @@
 
   function init() {
     applyLanguage(getLang());
-
-    var langBtn = document.getElementById('language');
-    if (langBtn) {
-      langBtn.addEventListener('click', function (e) {
-        e.preventDefault();
-        setLang(getLang() === 'si' ? 'en' : 'si');
-      });
-    }
+    setTimeout(function () { applyLanguage(getLang()); }, 150);
 
     var observer = new MutationObserver(function (mutations) {
       if (applying) return;
@@ -469,6 +570,7 @@
             }
           }
         }
+        updateToggleButtons(lang);
       } finally {
         applying = false;
       }
@@ -486,6 +588,7 @@
   window.GSS_LANG = {
     get: getLang,
     set: setLang,
+    toggle: function () { setLang(getLang() === 'si' ? 'en' : 'si'); },
     apply: function () { applyLanguage(getLang()); },
     translate: function (text) { return translateString(text, getLang()); }
   };
