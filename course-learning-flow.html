@@ -1223,7 +1223,7 @@
                 const todayStr = new Date().toISOString().split('T')[0];
                 const effectiveStartDate = startedAt || todayStr;
                 try {
-                    const [{ data: latestAtt }] = await Promise.all([
+                    const [{ data: latestAtt, error: attSelErr }, { error: ccUpdErr }] = await Promise.all([
                         supabaseClient
                             .from('qat_quiz_attempts')
                             .select('id')
@@ -1238,13 +1238,16 @@
                             .eq('gid', String(session.gid))
                             .eq('course_id', String(course.id))
                     ]);
+                    if (attSelErr) console.warn('Attempt lookup warning:', attSelErr.message);
+                    if (ccUpdErr) console.warn('Completed course update warning:', ccUpdErr.message);
                     if (latestAtt && latestAtt.id != null) {
-                        await supabaseClient
+                        const { error: attUpdErr } = await supabaseClient
                             .from('qat_quiz_attempts')
                             .update({ answers: studentAnswers })
                             .eq('id', latestAtt.id);
+                        if (attUpdErr) console.warn('Attempt answers update warning:', attUpdErr.message);
                     }
-                } catch (e) {}
+                } catch (e) { console.warn('Post-RPC save warning:', e); }
             }
 
             idx = steps.indexOf('result');
