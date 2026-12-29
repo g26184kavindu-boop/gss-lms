@@ -41,6 +41,7 @@
         gid: String(sa.super_admin_g_id || sa.gid || sa.user_name),
         name: String(sa.super_admin_name || sa.name || sa.user_name),
         department: String(sa.department || 'General'),
+        showOnline: sa.show_online_status !== false,
       };
     }
     var ad = readJson('currentAdmin');
@@ -50,6 +51,7 @@
         gid: String(ad.admin_g_id || ad.gid || ad.user_name),
         name: String(ad.admin_name || ad.name || ad.user_name),
         department: String(ad.department || 'Training'),
+        showOnline: ad.show_online_status !== false,
       };
     }
     var qt = readJson('currentQat');
@@ -59,6 +61,7 @@
         gid: String(qt.qat_g_id || qt.gid || qt.user_name),
         name: String(qt.name || qt.user_name),
         department: String(qt.department || 'Training'),
+        showOnline: qt.show_online_status !== false,
       };
     }
     return null;
@@ -115,6 +118,9 @@
 
   /* ---------- Supabase Client Resolver ---------- */
   function getOrLoadSupabase(cb) {
+    if (window.LMS && window.LMS.db && typeof window.LMS.db.channel === 'function') {
+      return cb(window.LMS.db);
+    }
     if (window.supabaseClient && typeof window.supabaseClient.channel === 'function') {
       return cb(window.supabaseClient);
     }
@@ -969,9 +975,30 @@
     sb = client;
     mountUI();
 
+    var pSubscribed = false;
     var pCh = sb.channel('lms-call-presence', {
       config: { presence: { key: myGidNorm } },
     });
+
+    function applyPresenceVisibility(showOnline) {
+      session.showOnline = !!showOnline;
+      if (!pCh || !pSubscribed) return;
+      try {
+        if (session.showOnline) {
+          pCh.track({
+            gid: session.gid,
+            name: session.name,
+            role: session.role,
+            department: session.department,
+            since: Date.now(),
+          });
+        } else if (typeof pCh.untrack === 'function') {
+          pCh.untrack();
+        } else {
+          pCh.track({ gid: session.gid, leaving: true });
+        }
+      } catch (e) {}
+    }
 
     function syncPeers() {
       try {
@@ -1003,15 +1030,23 @@
       .on('presence', { event: 'leave' }, syncPeers)
       .subscribe(function (st) {
         if (st === 'SUBSCRIBED') {
-          pCh.track({
-            gid: session.gid,
-            name: session.name,
-            role: session.role,
-            department: session.department,
-            since: Date.now(),
-          });
+          pSubscribed = true;
+          var latest = getSession();
+          var visible = latest ? latest.showOnline !== false : session.showOnline !== false;
+          applyPresenceVisibility(visible);
         }
       });
+
+    window.addEventListener('lms:presence-changed', function (e) {
+      var latest = getSession();
+      var next =
+        e && e.detail && typeof e.detail.showOnline === 'boolean'
+          ? e.detail.showOnline
+          : latest
+          ? latest.showOnline !== false
+          : true;
+      applyPresenceVisibility(next);
+    });
 
     var inbox = sb.channel('lms-call-inbox:' + myGidNorm, {
       config: { broadcast: { self: false } },
@@ -1063,10 +1098,59 @@
       })
       .subscribe();
 
+    var ctrlCh = null;
+    function handleKick(kickedGid) {
+      if (!kickedGid || normGid(kickedGid) !== myGidNorm) return;
+      try {
+        if (activeCall) {
+          if (activeCall.direction === 'outgoing' && status === 'calling') {
+            sendInbox(activeCall.peer.gid, 'call:cancel', { callId: activeCall.callId, fromGid: myGidNorm });
+          }
+          if (roomCh) {
+            roomCh.send({ type: 'broadcast', event: 'call:end', payload: { callId: activeCall.callId, fromGid: myGidNorm } });
+          }
+          toast('ඔබේ ගිණුම disable / delete කර ඇත. ඇමතුම විසන්ධි කරන ලදී.', true);
+        }
+      } catch (e) {}
+      cleanup();
+      applyPresenceVisibility(false);
+      try { sb.removeChannel(pCh); } catch (e) {}
+      try { sb.removeChannel(inbox); } catch (e) {}
+      try { if (ctrlCh) sb.removeChannel(ctrlCh); } catch (e) {}
+    }
+
+    try {
+      var existingCtrl =
+        typeof sb.getChannels === 'function'
+          ? sb.getChannels().find(function (c) {
+              return c && (c.topic === 'realtime:lms-control' || c.topic === 'lms-control');
+            })
+          : null;
+      if (!existingCtrl && (!window.LMS || session.role === 'super_admin')) {
+        ctrlCh = sb.channel('lms-control');
+        ctrlCh
+          .on('broadcast', { event: 'kick' }, function (msg) {
+            handleKick(msg && msg.payload ? msg.payload.gid : '');
+          })
+          .subscribe();
+      }
+    } catch (e) {
+      console.warn('lms-calls kick listener skipped:', e);
+    }
+
+    window.addEventListener('pagehide', function () {
+      if (activeCall && roomCh) {
+        roomCh.send({ type: 'broadcast', event: 'call:end', payload: { callId: activeCall.callId, fromGid: myGidNorm } });
+      }
+      try { if (pCh && typeof pCh.untrack === 'function') pCh.untrack(); } catch (e) {}
+      cleanup();
+    });
+
     window.addEventListener('beforeunload', function () {
       if (activeCall && roomCh) {
         roomCh.send({ type: 'broadcast', event: 'call:end', payload: { callId: activeCall.callId, fromGid: myGidNorm } });
       }
+      try { if (pCh && typeof pCh.untrack === 'function') pCh.untrack(); } catch (e) {}
       cleanup();
     });
   }
