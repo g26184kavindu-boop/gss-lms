@@ -112,13 +112,28 @@
         }
 
         if (currentUserRole === 'qat') {
-            const enrolledList = JSON.parse(localStorage.getItem('gss_enrolled_courses_' + qatGid) || '[]');
+            const enrolledList = JSON.parse(localStorage.getItem('gss_enrolled_courses_' + qatGid) || '[]').map(String);
             let completedList = [];
             try {
-                const doneRes = await supabaseClient.from('qat_completed_courses').select('course_id').eq('gid', qatGid);
-                if (doneRes.data) completedList = doneRes.data.map(d => String(d.course_id));
-            } catch (e) {}
-            const permittedIds = new Set([...enrolledList.map(String), ...completedList.map(String)]);
+                const [doneRes, qatRes] = await Promise.all([
+                    supabaseClient.from('qat_completed_courses').select('course_id').eq('gid', qatGid),
+                    supabaseClient.from('qats').select('registered_via_course').eq('qat_g_id', qatGid).maybeSingle()
+                ]);
+                if (!doneRes.error && doneRes.data) {
+                    completedList = doneRes.data.map(d => String(d.course_id));
+                } else if (doneRes.error) {
+                    console.warn('Completed courses fetch warning:', doneRes.error.message);
+                }
+                if (!qatRes.error && qatRes.data && qatRes.data.registered_via_course) {
+                    const regCourse = String(qatRes.data.registered_via_course);
+                    if (!enrolledList.includes(regCourse)) enrolledList.push(regCourse);
+                } else if (qatRes.error) {
+                    console.warn('QAT registered_via_course fetch warning:', qatRes.error.message);
+                }
+            } catch (e) {
+                console.warn('QAT course scope warning:', e.message);
+            }
+            const permittedIds = new Set([...enrolledList, ...completedList]);
             courses = data.filter(c => permittedIds.has(String(c.id)));
         } else if (currentUserRole === 'admin') {
             courses = data.filter(c => String(c.created_by || '').trim().toLowerCase() === String(adminGid).trim().toLowerCase());
@@ -251,5 +266,6 @@
   }
 </script>
     <script src="lms-lang.js?v=4"></script>
+    <script src="lms-calls.js?v=1"></script>
 </body>
 </html>
