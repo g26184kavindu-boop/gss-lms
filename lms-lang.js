@@ -325,7 +325,7 @@
 
   function updateToggleButtons(lang) {
     if (!document.querySelectorAll) return;
-    var nodes = document.querySelectorAll('#language, a[href="#language"], a[href$="#language"], [data-lang-toggle], [data-action="toggle-lang"]');
+    var nodes = document.querySelectorAll('#language, a[href="#language"], a[href$="#language"], a[data-act="lang"], [data-lang-toggle], [data-action="toggle-lang"]');
     var label = lang === 'si' ? 'English' : 'සිංහල';
     for (var i = 0; i < nodes.length; i++) {
       var btn = nodes[i];
