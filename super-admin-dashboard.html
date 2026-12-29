@@ -982,33 +982,54 @@
                 return;
             }
 
-            const [targetType, targetGid] = targetVal.split('_');
+            const sep = targetVal.indexOf('_');
+            const targetType = targetVal.slice(0, sep);
+            const targetGid = targetVal.slice(sep + 1);
             if (isGeneralAdmin) {
                 if (targetType === 'sa') {
-                    await supabaseClient.from('super_admin').update({ department: 'General' }).eq('super_admin_g_id', targetGid);
+                    const { error: pErr } = await supabaseClient.from('super_admin').update({ department: 'General' }).eq('super_admin_g_id', targetGid);
+                    if (pErr) throw pErr;
                 } else {
-                    const { data: admInfo } = await supabaseClient.from('admins').select('*').eq('admin_g_id', targetGid).single();
-                    if (admInfo) {
-                        await supabaseClient.from('super_admin').insert([{
-                            user_name: admInfo.user_name, super_admin_g_id: admInfo.admin_g_id, super_admin_name: admInfo.admin_name,
-                            biz_mail: admInfo.email, contact: admInfo.contact, password: admInfo.password, confirm_password: admInfo.password, department: 'General'
-                        }]);
-                    }
+                    const { data: admInfo, error: aErr } = await supabaseClient.from('admins').select('*').eq('admin_g_id', targetGid).single();
+                    if (aErr || !admInfo) throw (aErr || new Error('Selected trainer not found.'));
+                    const { error: insErr } = await supabaseClient.from('super_admin').insert([{
+                        user_name: admInfo.user_name, super_admin_g_id: admInfo.admin_g_id, super_admin_name: admInfo.admin_name,
+                        biz_mail: admInfo.email, contact: admInfo.contact, password: admInfo.password, confirm_password: admInfo.password, department: 'General'
+                    }]);
+                    if (insErr) throw insErr;
                 }
             } else {
-                const { data: admInfo } = await supabaseClient.from('admins').select('*').eq('admin_g_id', targetGid).single();
-                if (admInfo) {
-                    await supabaseClient.from('super_admin').insert([{
-                        user_name: admInfo.user_name, super_admin_g_id: admInfo.admin_g_id, super_admin_name: admInfo.admin_name,
-                        biz_mail: admInfo.email, contact: admInfo.contact, password: admInfo.password, confirm_password: admInfo.password, department: loggedSuperAdminDept
-                    }]);
-                }
+                const { data: admInfo, error: aErr } = await supabaseClient.from('admins').select('*').eq('admin_g_id', targetGid).single();
+                if (aErr || !admInfo) throw (aErr || new Error('Selected trainer not found.'));
+                const { error: insErr } = await supabaseClient.from('super_admin').insert([{
+                    user_name: admInfo.user_name, super_admin_g_id: admInfo.admin_g_id, super_admin_name: admInfo.admin_name,
+                    biz_mail: admInfo.email, contact: admInfo.contact, password: admInfo.password, confirm_password: admInfo.password, department: loggedSuperAdminDept
+                }]);
+                if (insErr) throw insErr;
             }
 
             if (outAction === 'deactivate') {
-                await supabaseClient.from('super_admin').delete().eq('user_name', currentSessionUser.user_name);
+                const { error: delErr } = await supabaseClient.from('super_admin').delete().eq('user_name', currentSessionUser.user_name);
+                if (delErr) throw delErr;
             } else {
-                await supabaseClient.from('super_admin').update({ department: 'Retired' }).eq('user_name', currentSessionUser.user_name);
+                const { data: existingAdm } = await supabaseClient.from('admins').select('id').eq('admin_g_id', myAccount.super_admin_g_id).maybeSingle();
+                if (!existingAdm) {
+                    const demoteDept = (myAccount.department && myAccount.department !== 'General' && myAccount.department !== 'All') ? myAccount.department : 'Training';
+                    const { error: demErr } = await supabaseClient.from('admins').insert([{
+                        user_name: myAccount.user_name,
+                        admin_g_id: myAccount.super_admin_g_id,
+                        admin_name: myAccount.super_admin_name,
+                        email: myAccount.biz_mail,
+                        contact: myAccount.contact,
+                        department: demoteDept,
+                        status: 'Active',
+                        password: myAccount.password,
+                        confirm_password: myAccount.password
+                    }]);
+                    if (demErr) throw demErr;
+                }
+                const { error: delErr } = await supabaseClient.from('super_admin').delete().eq('user_name', currentSessionUser.user_name);
+                if (delErr) throw delErr;
             }
 
             alert('තනතුර සාර්ථකව පවරන ලදී!');
