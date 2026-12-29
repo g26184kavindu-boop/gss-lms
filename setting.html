@@ -304,6 +304,8 @@
                     userData.show_online_status !== newOnlineStatus ||
                     userData.profile_visibility !== newVisibility;
 
+                if (userData.show_online_status !== newOnlineStatus) updateData.show_online_status = newOnlineStatus;
+                if (userData.profile_visibility !== newVisibility) updateData.profile_visibility = newVisibility;
                 userData.show_online_status = newOnlineStatus;
                 userData.profile_visibility = newVisibility;
 
