@@ -202,72 +202,7 @@
         }
         checkPendingBanner();
 
-        window.addEventListener('pageshow', function() {
-            try {
-                const sa = JSON.parse(localStorage.getItem('currentSuperAdmin') || 'null');
-                const ad = JSON.parse(localStorage.getItem('currentAdmin') || 'null');
-                const qt = JSON.parse(localStorage.getItem('currentQat') || 'null');
-                let target = null;
-                if (sa && sa.user_name && sa.bootstrap !== true) target = 'super-admin-dashboard.html';
-                else if (ad) target = 'admin-dashboard.html';
-                else if (qt) target = 'qat-dashboard.html';
-                if (target && !redirectUrl) {
-                    window.location.replace(target);
-                }
-            } catch (e) {}
-        });
-
-        const loginForm = document.getElementById('login-form');
-        if (loginForm) {
-            loginForm.addEventListener('submit', async function(e) {
-                e.preventDefault();
-                e.stopImmediatePropagation();
-                const u = document.getElementById('login-username').value.replace(/[\u00A0\u200B-\u200D\uFEFF]/g, '').trim();
-                const p = document.getElementById('login-password').value.replace(/[\u00A0\u200B-\u200D\uFEFF]/g, '').trim();
-                const btn = document.getElementById('login-submit-btn');
-                const alertBox = document.getElementById('login-inline-alert');
-                if (alertBox) alertBox.classList.add('hidden');
-                if (btn) { btn.disabled = true; btn.innerText = 'Verifying...'; }
-                try {
-                    if (u.toLowerCase() === 'superman') {
-                        const { data: ok, error: rpcErr } = await LMS.db.rpc('check_bootstrap', {
-                            p_user: 'superman',
-                            p_pass: p,
-                        });
-                        if (rpcErr) throw rpcErr;
-                        if (ok === true) {
-                            sessionStorage.setItem('lms_bootstrap', JSON.stringify({ u: 'superman', p }));
-                            window.location.replace('super-admin-register.html');
-                            return;
-                        }
-                        throw new Error('Invalid username/email or password.');
-                    }
-
-                    const { role } = await LMS.signIn(u, p);
-                    if (role === 'qat') localStorage.removeItem(PENDING_STORAGE_KEY);
-                    const decodedRedirect = redirectUrl ? decodeURIComponent(redirectUrl) : '';
-                  const isSafeRedirect = !!decodedRedirect && !/^[a-z][a-z0-9+.-]*:/i.test(decodedRedirect) && !decodedRedirect.startsWith('//');
-                  if (isSafeRedirect && role === 'qat') {
-                      window.location.replace(decodedRedirect);
-                  } else {
-                        window.location.replace(LMS.HOME[role] || 'admin-dashboard.html');
-                    }
-                } catch (err) {
-                    const msg = err.message || 'Login failed.';
-                    const isPending = msg.toLowerCase().includes('pending') || msg.includes('අනුමත');
-                    if (alertBox) {
-                        alertBox.className = isPending
-                            ? 'p-3 rounded-lg text-xs font-medium border bg-amber-50 border-amber-200 text-amber-900'
-                            : 'p-3 rounded-lg text-xs font-medium border bg-rose-50 border-rose-200 text-rose-800';
-                        alertBox.textContent = msg;
-                        alertBox.classList.remove('hidden');
-                    } else {
-                        alert('Login Error: ' + msg);
-                    }
-                    if (btn) { btn.disabled = false; btn.innerText = 'Login'; }
-                }
-            }, true);
-        }
+        /* Login submit & redirect handling live in login.js to avoid duplicate handlers */
     })();
 </script>
 <script src="lms-forgot-password.js?v=3"></script>
