@@ -190,6 +190,9 @@
                 supabaseClient.from('admins').select('*'),
                 supabaseClient.from('qats').select('*')
             ]);
+            if (saRes.error) throw saRes.error;
+            if (admRes.error) throw admRes.error;
+            if (qatRes.error) throw qatRes.error;
 
             const allRows = [];
 
@@ -282,14 +285,27 @@
 
     async function downloadFullBackup() {
         try {
-            const [cRes, qRes, aRes, saRes, ccRes, logsRes] = await Promise.all([
+            const [cRes, qRes, aRes, saRes, ccRes, logsRes, attRes, deptRes, prRes] = await Promise.all([
                 supabaseClient.from('courses').select('*'),
                 supabaseClient.from('qats').select('*'),
                 supabaseClient.from('admins').select('*'),
                 supabaseClient.from('super_admin').select('*'),
                 supabaseClient.from('qat_completed_courses').select('*'),
-                supabaseClient.from('retake_audit_logs').select('*')
+                supabaseClient.from('retake_audit_logs').select('*'),
+                supabaseClient.from('qat_quiz_attempts').select('*'),
+                supabaseClient.from('departments').select('*'),
+                supabaseClient.from('password_reset_requests').select('*')
             ]);
+
+            if (cRes.error) throw cRes.error;
+            if (qRes.error) throw qRes.error;
+            if (aRes.error) throw aRes.error;
+            if (saRes.error) throw saRes.error;
+            if (ccRes.error) throw ccRes.error;
+            if (logsRes.error) throw logsRes.error;
+            if (attRes.error) console.warn('qat_quiz_attempts backup skipped:', attRes.error.message);
+            if (deptRes.error) console.warn('departments backup skipped:', deptRes.error.message);
+            if (prRes.error) console.warn('password_reset_requests backup skipped:', prRes.error.message);
 
             const saList = (saRes.data || []).filter(u => isGeneralAdmin || (u.department || '').toLowerCase() === deptLower);
             const admList = (aRes.data || []).filter(u => isGeneralAdmin || (u.department || 'Training').toLowerCase() === deptLower);
@@ -307,16 +323,26 @@
             const logsList = isGeneralAdmin
                 ? (logsRes.data || [])
                 : (logsRes.data || []).filter(l => (l.department || '').toLowerCase() === deptLower);
+            const attList = isGeneralAdmin
+                ? (attRes.data || [])
+                : (attRes.data || []).filter(r => courseIds.has(String(r.course_id)));
+            const deptList = deptRes.data || [];
+            const prList = isGeneralAdmin
+                ? (prRes.data || [])
+                : (prRes.data || []).filter(r => (r.department || '').toLowerCase() === deptLower);
 
             const backupData = {
                 timestamp: new Date().toISOString(),
                 scope: isGeneralAdmin ? 'ALL' : loggedDept,
+                departments: deptList,
                 super_admin: saList,
                 admins: admList,
                 qats: qatList,
                 courses: courseList,
                 qat_completed_courses: ccList,
-                retake_audit_logs: logsList
+                qat_quiz_attempts: attList,
+                retake_audit_logs: logsList,
+                password_reset_requests: prList
             };
 
             const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(backupData, null, 2));
@@ -334,8 +360,12 @@
     }
 
     async function restoreFullBackup(event) {
-        if (!isGeneralAdmin) return alert('අවසර නැත: General Admin පමණි.');
-        const file = event.target.files[0];
+        if (!isGeneralAdmin) {
+            event.target.value = '';
+            return alert('අවසර නැත: General Admin පමණි.');
+        }
+        const input = event.target;
+        const file = input.files[0];
         if (!file) return;
 
         const reader = new FileReader();
@@ -344,18 +374,49 @@
                 const data = JSON.parse(e.target.result);
                 if (!confirm("Are you sure you want to restore data from this backup file?")) return;
 
-                if (data.super_admin?.length) await supabaseClient.from('super_admin').upsert(data.super_admin);
-                if (data.admins?.length) await supabaseClient.from('admins').upsert(data.admins);
-                if (data.qats?.length) await supabaseClient.from('qats').upsert(data.qats);
-                if (data.courses?.length) await supabaseClient.from('courses').upsert(data.courses);
-                if (data.qat_completed_courses?.length) await supabaseClient.from('qat_completed_courses').upsert(data.qat_completed_courses);
-                if (data.retake_audit_logs?.length) await supabaseClient.from('retake_audit_logs').upsert(data.retake_audit_logs);
+                const tables = [
+                    'departments',
+                    'super_admin',
+                    'admins',
+                    'qats',
+                    'courses',
+                    'qat_completed_courses',
+                    'qat_quiz_attempts',
+                    'retake_audit_logs',
+                    'password_reset_requests'
+                ];
 
-                alert("Database restored successfully!");
-                logActivity('Restore Backup', `Database restored from file: ${file.name}`);
+                const restored = [];
+                const failed = [];
+                for (const tbl of tables) {
+                    const rows = data[tbl];
+                    if (!Array.isArray(rows) || !rows.length) continue;
+                    const { error } = await supabaseClient.from(tbl).upsert(rows);
+                    if (error) {
+                        failed.push(`${tbl}: ${error.message}`);
+                    } else {
+                        restored.push(`${tbl} (${rows.length})`);
+                    }
+                }
+
+                if (failed.length) {
+                    alert(`Restore completed with errors.\n\nRestored: ${restored.join(', ') || 'None'}\nFailed:\n- ${failed.join('\n- ')}`);
+                    logActivity('Restore Backup (Partial)', `File: ${file.name} | Failed: ${failed.length} table(s)`);
+                } else if (restored.length) {
+                    alert(`Database restored successfully!\n\n${restored.join(', ')}`);
+                    logActivity('Restore Backup', `Database restored from file: ${file.name} (${restored.join(', ')})`);
+                } else {
+                    alert("No valid table records found in this backup file.");
+                }
             } catch (err) {
                 alert("Invalid JSON backup file or restore failed: " + err.message);
+            } finally {
+                input.value = '';
             }
+        };
+        reader.onerror = function() {
+            alert("Failed to read backup file.");
+            input.value = '';
         };
         reader.readAsText(file);
     }
@@ -386,6 +447,7 @@
     }
 }
 </script>
+    <script src="lms-calls.js?v=1"></script>
     <script src="lms-lang.js?v=4"></script>
 </body>
 </html>
