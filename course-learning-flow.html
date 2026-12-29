@@ -138,6 +138,8 @@
     let timerInterval = null;
     let timeLeftSeconds = 0;
     let isQuizActive = false;
+    let quizTabSwitchCount = 0;
+    let pendingTabSwitchWarn = false;
 
     let driveWatchInterval = null;
     let focusPollInterval = null;
@@ -457,6 +459,18 @@
         }, 1000);
     }
 
+    document.addEventListener('visibilitychange', () => {
+        if (!(isQuizActive && steps[idx] === 'final-quiz' && !isReviewMode)) return;
+        if (document.hidden) {
+            quizTabSwitchCount++;
+            pendingTabSwitchWarn = true;
+        } else if (pendingTabSwitchWarn) {
+            pendingTabSwitchWarn = false;
+            lastWarnAt = 0;
+            warnNoSkip(`⚠️ අවවාදයයි: Final Quiz අතරතුර වෙනත් Tab එකකට මාරු වීමෙන් වළකින්න (Tab switches: ${quizTabSwitchCount}).`);
+        }
+    });
+
     document.getElementById('back-btn').addEventListener('click', () => {
         if (idx > 0) { idx--; show(); }
     });
@@ -580,6 +594,9 @@
                     blockedRec = doneRecord;
                 } else {
                     document.getElementById('retake-active-box').classList.remove('hidden');
+                    try {
+                        localStorage.removeItem(`gss_quiz_answers_${session.gid}_${courseId}`);
+                    } catch (e) {}
                 }
             }
             if (!startedAt) {
@@ -612,6 +629,48 @@
                 alert(`අවසර නැත: මෙම පාඨමාලාව ${dept} Department එකට අයත් නොවේ.`);
                 location.replace('course-view.html');
                 return;
+            }
+        } else if (course && session.role === 'qat') {
+            let enrolledList = [];
+            try {
+                const parsed = JSON.parse(localStorage.getItem('gss_enrolled_courses_' + session.gid) || '[]');
+                if (Array.isArray(parsed)) enrolledList = parsed.map(String);
+            } catch (e) {}
+
+            let qatRow = null;
+            try {
+                const { data: qData } = await supabaseClient
+                    .from('qats')
+                    .select('department, registered_via_course')
+                    .eq('qat_g_id', session.gid)
+                    .maybeSingle();
+                qatRow = qData;
+            } catch (e) {}
+
+            const cidStr = String(course.id);
+            const hasValidRef = Boolean(
+                refAdminFromUrl &&
+                String(refAdminFromUrl).trim().toLowerCase() === String(course.created_by || '').trim().toLowerCase()
+            );
+            const isEnrolled = enrolledList.includes(cidStr) ||
+                Boolean(qatRow?.registered_via_course && String(qatRow.registered_via_course) === cidStr) ||
+                Boolean(blockedRec);
+
+            const qDept = String(qatRow?.department || session.user?.department || '').trim().toLowerCase();
+            const cDept = String(course.department || '').trim().toLowerCase();
+            const sameDept = !qDept || !cDept || qDept === 'general' || qDept === 'all' || cDept === 'general' || cDept === 'all' || qDept === cDept;
+
+            if (!isEnrolled && !hasValidRef && !sameDept) {
+                alert('අවසර නැත: මෙම පාඨමාලාව ඔබගේ Department එකට හෝ ඔබ ලියාපදිංචි වූ පාඨමාලා වලට අයත් නොවේ.');
+                location.replace('course-view.html');
+                return;
+            }
+
+            if (!enrolledList.includes(cidStr)) {
+                enrolledList.push(cidStr);
+                try {
+                    localStorage.setItem('gss_enrolled_courses_' + session.gid, JSON.stringify(enrolledList));
+                } catch (e) {}
             }
         }
 
@@ -1263,7 +1322,7 @@
                 const todayStr = new Date().toISOString().split('T')[0];
                 const effectiveStartDate = startedAt || todayStr;
                 try {
-                    const [{ data: latestAtt, error: attErr }, { error: ccErr }] = await Promise.all([
+                    const [{ data: latestAtt, error: attErr }, { data: latestCc, error: ccFetchErr }] = await Promise.all([
                         supabaseClient
                             .from('qat_quiz_attempts')
                             .select('id')
@@ -1274,12 +1333,22 @@
                             .maybeSingle(),
                         supabaseClient
                             .from('qat_completed_courses')
-                            .update({ answers: studentAnswers, starting_date: effectiveStartDate })
+                            .select('id')
                             .eq('gid', String(session.gid))
                             .eq('course_id', String(course.id))
+                            .order('id', { ascending: false })
+                            .limit(1)
+                            .maybeSingle()
                     ]);
                     if (attErr) console.warn('Failed to fetch quiz attempt:', attErr.message);
-                    if (ccErr) console.warn('Failed to save quiz answers:', ccErr.message);
+                    if (ccFetchErr) console.warn('Failed to fetch completed course:', ccFetchErr.message);
+                    if (latestCc && latestCc.id != null) {
+                        const { error: ccErr } = await supabaseClient
+                            .from('qat_completed_courses')
+                            .update({ answers: studentAnswers, starting_date: effectiveStartDate })
+                            .eq('id', latestCc.id);
+                        if (ccErr) console.warn('Failed to save quiz answers:', ccErr.message);
+                    }
                     if (latestAtt && latestAtt.id != null) {
                         const { error: updAttErr } = await supabaseClient
                             .from('qat_quiz_attempts')
@@ -1292,6 +1361,8 @@
                 }
             }
 
+            isQuizActive = false;
+            pendingTabSwitchWarn = false;
             idx = steps.indexOf('result');
             const el = document.getElementById('step-result');
             const passed = result.passed;
