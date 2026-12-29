@@ -345,46 +345,9 @@
 
     function esc(v) { return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
-    function parseAnswerMap(raw) {
-        if (!raw) return {};
-        let obj = raw;
-        if (typeof obj === 'string') {
-            try { obj = JSON.parse(obj); } catch (e) { return {}; }
-        }
-        if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return {};
-        if (obj.answers && typeof obj.answers === 'object' && !Array.isArray(obj.answers)) {
-            return parseAnswerMap(obj.answers);
-        }
-        const out = {};
-        Object.entries(obj).forEach(([k, v]) => {
-            if (k === 'savedAt') return;
-            if (v != null && String(v).trim() !== '') out[k] = String(v).trim();
-        });
-        return out;
-    }
-
-    function parseBreakdown(raw) {
-        if (!raw) return [];
-        let val = raw;
-        if (typeof val === 'string') {
-            try { val = JSON.parse(val); } catch (e) { return []; }
-        }
-        return Array.isArray(val) ? val : [];
-    }
-
-    function resolveOptionKey(rawVal, options) {
-        const val = String(rawVal ?? '').trim();
-        if (!val) return '';
-        const upper = val.toUpperCase();
-        if (['A', 'B', 'C', 'D'].includes(upper)) return upper;
-        if (options) {
-            const low = val.toLowerCase();
-            for (const k of ['A', 'B', 'C', 'D']) {
-                if (options[k] != null && String(options[k]).trim().toLowerCase() === low) return k;
-            }
-        }
-        return upper;
-    }
+    const parseAnswerMap = LMS.parseAnswerMap;
+    const parseBreakdown = LMS.parseBreakdown;
+    const resolveOptionKey = LMS.resolveOptionKey;
 
     function formatOptionLabel(key, options) {
         if (!key) return '';
@@ -423,6 +386,12 @@
             }
         } catch (e) { console.warn(e); }
 
+        document.getElementById('super-score-tbody')?.addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-act]');
+            if (!btn) return;
+            if (btn.dataset.act === 'view-answers') openAnswersModal(btn.dataset.id);
+            else if (btn.dataset.act === 'grant-retake') grantRetakeAccess(btn.dataset.id, btn.dataset.gid, btn.dataset.name, btn.dataset.cid, btn.dataset.cname);
+        });
         if (window.loadOnline) loadOnline();
         await fetchSuperAdminDataFromDB();
     });
@@ -575,7 +544,7 @@
 
             const retakeBtn = isRetakePending
                 ? `<span class="px-2.5 py-1 text-xs font-semibold bg-emerald-50 text-emerald-700 rounded-lg border border-emerald-200">Retake Allowed</span>`
-                : `<button onclick="grantRetakeAccess('${esc(r.id)}', '${esc(r.gid)}', '${esc(r.qat_name || 'QAT')}', '${esc(r.course_id)}', '${esc(r.course_name || '')}')" class="px-2.5 py-1 text-xs font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg transition">Allow Retake</button>`;
+                : `<button data-act="grant-retake" data-id="${esc(r.id)}" data-gid="${esc(r.gid)}" data-name="${esc(r.qat_name || 'QAT')}" data-cid="${esc(r.course_id)}" data-cname="${esc(r.course_name || '')}" class="px-2.5 py-1 text-xs font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg transition">Allow Retake</button>`;
 
             return `
             <tr class="hover:bg-stone-50">
@@ -589,7 +558,7 @@
                 <td class="p-3 text-xs">${statusBadge}</td>
                 <td class="p-3 text-center">
                     <div class="inline-flex flex-wrap items-center justify-center gap-1.5">
-                        <button onclick="openAnswersModal('${esc(r.id)}')" class="px-2.5 py-1 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition">📝 View Answers</button>
+                        <button data-act="view-answers" data-id="${esc(r.id)}" class="px-2.5 py-1 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition">📝 View Answers</button>
                         ${retakeBtn}
                     </div>
                 </td>
