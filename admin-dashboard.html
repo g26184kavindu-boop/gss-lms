@@ -551,13 +551,18 @@
   async function grantRetakeByTrainer(recordId, qatGid, qatName, courseId, courseName) {
     if (!confirm(`Are you sure you want to allow QAT (${qatName} - ${qatGid}) to retake course (${courseId})?\n\nThis action will be recorded in the Super Admin audit report.`)) return;
     try {
-      const { error: updErr } = await db.from('qat_completed_courses').update({ retake_allowed: true, passed: false }).eq('id', recordId);
+      const { error: updErr } = await db.from('qat_completed_courses').update({ retake_allowed: true }).eq('id', recordId);
       if (updErr) throw updErr;
-      await db.from('retake_audit_logs').insert([{
+      const { error: logErr } = await db.from('retake_audit_logs').insert([{
         super_admin_gid: myGid, super_admin_name: `${S.name || 'Trainer'} (Trainer)`, department: myDept,
         qat_gid: qatGid, qat_name: qatName, course_id: courseId, course_name: courseName
       }]);
-      alert(`QAT (${qatGid}) Permission to retake the course has been successfully granted! This has been recorded by the General Admin.`);
+      if (logErr) {
+        console.warn('retake_audit_logs insert error:', logErr.message);
+        alert(`QAT (${qatGid}) Permission to retake was granted, but saving the audit log failed: ${logErr.message}`);
+      } else {
+        alert(`QAT (${qatGid}) Permission to retake the course has been successfully granted! This has been recorded by the General Admin.`);
+      }
       await load();
     } catch (e) { alert('Error: ' + e.message); }
   }
