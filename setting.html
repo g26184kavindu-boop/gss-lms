@@ -70,6 +70,7 @@
                         <option value="admins-only">Admins Only</option>
                         <option value="private">Private (Only Me)</option>
                     </select>
+                    <p class="text-[11px] text-stone-500">Private mode hides your email and phone number from directory views (Trainers &amp; Department Heads). General Admin can still manage your account.</p>
                 </div>
 
                 <div class="flex items-center justify-between p-4 bg-gray-50 border border-gray-200 rounded-lg">
@@ -222,7 +223,7 @@
         return null;
     }
 
-    document.addEventListener('DOMContentLoaded', () => {
+    document.addEventListener('DOMContentLoaded', async () => {
         if (window.LMS && typeof LMS.renderSidebar === 'function') {
             LMS.renderSidebar();
         }
@@ -235,6 +236,31 @@
                 visibilitySelect.value = ctx.userData.profile_visibility;
             }
             onlineToggle.checked = ctx.userData.show_online_status !== false;
+
+            if (ctx.identifierVal) {
+                try {
+                    const { data: fresh } = await supabaseClient
+                        .from(ctx.tableName)
+                        .select('profile_picture, profile_visibility, show_online_status')
+                        .eq(ctx.identifierKey, ctx.identifierVal)
+                        .maybeSingle();
+                    if (fresh) {
+                        if (fresh.profile_picture) {
+                            profilePreview.src = fresh.profile_picture;
+                            ctx.userData.profile_picture = fresh.profile_picture;
+                        }
+                        if (fresh.profile_visibility) {
+                            visibilitySelect.value = fresh.profile_visibility;
+                            ctx.userData.profile_visibility = fresh.profile_visibility;
+                        }
+                        if (typeof fresh.show_online_status === 'boolean') {
+                            onlineToggle.checked = fresh.show_online_status;
+                            ctx.userData.show_online_status = fresh.show_online_status;
+                        }
+                        localStorage.setItem(ctx.storageKey, JSON.stringify(ctx.userData));
+                    }
+                } catch (_) {}
+            }
         }
     });
 
@@ -308,7 +334,16 @@
                 const updateData = {};
 
                 if (newPassword) {
-                    if (String(userData.password ?? '') !== currentPasswordInput) {
+                    const { data: liveAcc, error: liveErr } = await supabaseClient
+                        .from(tableName)
+                        .select('password')
+                        .eq(identifierKey, identifierVal)
+                        .maybeSingle();
+                    if (liveErr) {
+                        alert('Failed to verify current password: ' + liveErr.message);
+                        return;
+                    }
+                    if (!liveAcc || String(liveAcc.password ?? '') !== currentPasswordInput) {
                         alert('Current password is incorrect!');
                         return;
                     }
