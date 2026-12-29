@@ -291,11 +291,12 @@
   }
 
   async function rejectQatAccount(qatGid, qatName) {
-    if (!confirm(`QAT ${qatName} (${qatGid}) Should the account request be rejected and removed?`)) return;
+    if (!confirm(`Reject and remove the account request for QAT ${qatName} (${qatGid})?`)) return;
     try {
       const { error } = await db.from('qats').delete().eq('qat_g_id', qatGid);
       if (error) throw error;
-      alert(`QAT (${qatGid}) The request was rejected.`);
+      if (window.LMS?.cleanupAccountResidue) await LMS.cleanupAccountResidue('qat', qatGid);
+      alert(`Account request for QAT (${qatGid}) was rejected and removed.`);
       await load();
     } catch (e) { alert('Error: ' + e.message); }
   }
@@ -488,7 +489,7 @@
         return String(userAnswers[String(idx)] ?? userAnswers[`q_${idx}`] ?? '').trim();
       };
       if (!quizzes.length) {
-        body.innerHTML = '<div class="p-6 bg-stone-50 rounded-xl border text-center text-sm text-stone-500">Quiz No questions were found.</div>';
+        body.innerHTML = '<div class="p-6 bg-stone-50 rounded-xl border text-center text-sm text-stone-500">No quiz questions were found.</div>';
         return;
       }
 
@@ -559,9 +560,9 @@
       }]);
       if (logErr) {
         console.warn('retake_audit_logs insert error:', logErr.message);
-        alert(`QAT (${qatGid}) Permission to retake was granted, but saving the audit log failed: ${logErr.message}`);
+        alert(`Permission to retake was granted to QAT (${qatGid}), but saving the audit log failed: ${logErr.message}`);
       } else {
-        alert(`QAT (${qatGid}) Permission to retake the course has been successfully granted! This has been recorded by the General Admin.`);
+        alert(`Permission to retake the course has been granted to QAT (${qatGid})! This action has been recorded in the audit log.`);
       }
       await load();
     } catch (e) { alert('Error: ' + e.message); }
