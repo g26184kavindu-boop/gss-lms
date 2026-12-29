@@ -98,6 +98,15 @@
                             <label class="block text-xs font-semibold uppercase tracking-wider text-stone-700 mb-2">Upload Video (MP4 / WebM) <span id="video-req" class="text-rose-500">*</span></label>
                             <input type="file" id="video-file-input" accept="video/mp4,video/webm" class="w-full text-xs text-stone-500 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100">
                             <p id="existing-video-hint" class="text-[11px] text-emerald-600 font-semibold mt-1 hidden"></p>
+                            <div id="video-upload-progress-wrap" class="hidden mt-3 space-y-1">
+                                <div class="flex justify-between text-[11px] font-semibold text-blue-700">
+                                    <span>Uploading video to Drive...</span>
+                                    <span id="video-upload-progress-pct">0%</span>
+                                </div>
+                                <div class="w-full bg-blue-100 rounded-full h-2 overflow-hidden">
+                                    <div id="video-upload-progress-bar" class="bg-blue-600 h-2 rounded-full transition-all duration-150" style="width: 0%"></div>
+                                </div>
+                            </div>
                         </div>
                         <div class="pt-3 border-t border-gray-200 space-y-3">
                             <h3 class="text-xs font-bold uppercase tracking-wider text-stone-800">Configure 3 Pause Points (5 Questions Per Pause)</h3>
@@ -609,9 +618,16 @@
         const isEditing = !!document.getElementById('edit-mode-id').value;
         const targetCourseId = document.getElementById('course-id').value.trim();
 
+        const progressWrap = document.getElementById('video-upload-progress-wrap');
+        const progressBar = document.getElementById('video-upload-progress-bar');
+        const progressPct = document.getElementById('video-upload-progress-pct');
+
         const resetBtn = () => {
             submitBtn.disabled = false;
             submitBtn.innerText = isEditing ? 'Update Course' : 'Submit Course';
+            if (progressWrap) progressWrap.classList.add('hidden');
+            if (progressBar) progressBar.style.width = '0%';
+            if (progressPct) progressPct.textContent = '0%';
         };
 
         const currentFormat = formatDropdown.value;
@@ -620,6 +636,15 @@
         const videoFile = document.getElementById('video-file-input').files[0];
         const pdfFile = document.getElementById('pdf-file-input').files[0];
         const quizTimeLimit = parseInt(document.getElementById('quiz-time-limit').value) || 15;
+
+        const hasExistingVideo = !!(existingCourseData?.drive_file_id || existingCourseData?.video_url);
+        const hasExistingPdf = !!(existingCourseData?.pdf_file || existingCourseData?.pdf_url);
+        if ((currentFormat === 'video' || currentFormat === 'all') && !videoFile && !hasExistingVideo) {
+            return alert('කරුණාකර වීඩියෝ ගොනුවක් (MP4 / WebM) upload කරන්න.');
+        }
+        if ((currentFormat === 'pdf' || currentFormat === 'all') && !pdfFile && !hasExistingPdf) {
+            return alert('කරුණාකර PDF ගොනුවක් upload කරන්න.');
+        }
 
         const quizDomItems = finalQuizContainer.querySelectorAll('.final-quiz-item');
         if (!quizDomItems.length) return alert('අවම වශයෙන් quiz ප්‍රශ්නයක් එකක්වත් එකතු කරන්න.');
@@ -639,20 +664,34 @@
 
         const videoQuestions = [];
         if (currentFormat === 'video' || currentFormat === 'all') {
+            let cpErr = '';
             document.querySelectorAll('.pause-block').forEach(block => {
+                if (cpErr) return;
+                const pNum = Number(block.dataset.pause);
                 const t = getPauseBlockSeconds(block);
                 const qs = [];
-                block.querySelectorAll('.cp-box').forEach(box => {
+                block.querySelectorAll('.cp-box').forEach((box, qIdx) => {
+                    if (cpErr) return;
                     const question = box.querySelector('.cp-text').value.trim();
-                    if (!question) return;
                     const o = ['a', 'b', 'c', 'd'].map(k => box.querySelector('.cp-opt-' + k).value.trim());
                     const ans = box.querySelector('.cp-ans').value;
-                    if (o.every(x => x) && ans) {
-                        qs.push({ question, options: { A: o[0], B: o[1], C: o[2], D: o[3] }, answer: ans });
+                    const anyFilled = question || o.some(x => x) || ans;
+                    if (!anyFilled) return;
+                    if (!question || o.some(x => !x) || !ans) {
+                        cpErr = `Pause Point ${pNum}, Question ${qIdx + 1}: ප්‍රශ්නය, options 4ම සහ නිවැරදි පිළිතුර සම්පූර්ණ කරන්න (හෝ හිස් කරන්න).`;
+                        return;
                     }
+                    qs.push({ question, options: { A: o[0], B: o[1], C: o[2], D: o[3] }, answer: ans });
                 });
-                if (qs.length) videoQuestions.push({ pause_point: Number(block.dataset.pause), pause_time: t, questions: qs });
+                if (!cpErr && qs.length) {
+                    if (t === null) {
+                        cpErr = `Pause Point ${pNum}: ප්‍රශ්න එක් කර ඇති නිසා Pause timestamp එක (Hr / Min / Sec) සඳහන් කරන්න.`;
+                        return;
+                    }
+                    videoQuestions.push({ pause_point: pNum, pause_time: t, questions: qs });
+                }
             });
+            if (cpErr) return alert(cpErr);
         }
 
         submitBtn.disabled = true;
@@ -664,9 +703,19 @@
 
             if (videoFile) {
                 try {
-                    submitBtn.innerText = 'Uploading Video...';
+                    submitBtn.innerText = 'Uploading Video (0%)...';
+                    if (progressWrap) progressWrap.classList.remove('hidden');
+                    if (progressBar) progressBar.style.width = '0%';
+                    if (progressPct) progressPct.textContent = '0%';
                     if (window.LMS && typeof LMS.uploadVideo === 'function') {
-                        drive_file_id = await LMS.uploadVideo(videoFile);
+                        drive_file_id = await LMS.uploadVideo(videoFile, {
+                            onProgress: (pct) => {
+                                const safePct = Math.min(100, Math.max(0, Number(pct) || 0));
+                                submitBtn.innerText = `Uploading Video (${safePct}%)...`;
+                                if (progressBar) progressBar.style.width = safePct + '%';
+                                if (progressPct) progressPct.textContent = safePct + '%';
+                            }
+                        });
                     }
                 } catch (e) { alert('Video upload error: ' + e.message); return resetBtn(); }
             }
@@ -675,7 +724,8 @@
                 submitBtn.innerText = 'Uploading PDF...';
                 const fileName = `${Date.now()}_${pdfFile.name.replace(/[^a-zA-Z0-9_.-]/g, '_')}`;
                 const { error: upErr } = await supabaseClient.storage.from('course-pdfs').upload(fileName, pdfFile);
-                if (!upErr) pdf_url = supabaseClient.storage.from('course-pdfs').getPublicUrl(fileName).data.publicUrl;
+                if (upErr) throw new Error('PDF upload failed: ' + upErr.message);
+                pdf_url = supabaseClient.storage.from('course-pdfs').getPublicUrl(fileName).data.publicUrl;
             }
 
             submitBtn.innerText = 'Processing Quiz Images...';
@@ -694,9 +744,8 @@
                     const imgFile = imgInput.files[0];
                     const imgFileName = `quiz_${targetCourseId}_q${i + 1}_${Date.now()}.${imgFile.name.split('.').pop()}`;
                     const { error: imgErr } = await supabaseClient.storage.from('course-pdfs').upload(imgFileName, imgFile);
-                    if (!imgErr) {
-                        questionImageUrl = supabaseClient.storage.from('course-pdfs').getPublicUrl(imgFileName).data.publicUrl;
-                    }
+                    if (imgErr) throw new Error(`Question ${i + 1} image upload failed: ${imgErr.message}`);
+                    questionImageUrl = supabaseClient.storage.from('course-pdfs').getPublicUrl(imgFileName).data.publicUrl;
                 }
 
                 finalQuizzes.push({
