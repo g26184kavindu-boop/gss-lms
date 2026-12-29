@@ -318,7 +318,13 @@
             }, { passive: true });
         }
 
-        focusPollInterval = setInterval(handleIframeFocusCheck, 25);
+        window._startDriveFocusPoll = () => {
+            if (!focusPollInterval) focusPollInterval = setInterval(handleIframeFocusCheck, 25);
+        };
+        window._stopDriveFocusPoll = () => {
+            if (focusPollInterval) { clearInterval(focusPollInterval); focusPollInterval = null; }
+            iframeFocusedAt = 0;
+        };
 
         window.addEventListener('blur', () => {
             if (!isVideoLockActive()) return;
@@ -389,9 +395,11 @@
                 reloadDriveIframe(driveWatchedSec);
             }
             isDrivePlaying = false;
+            window._stopDriveFocusPoll?.();
             const v = document.getElementById('player');
             if (v && !v.paused) v.pause();
         } else if (currentDriveId) {
+            window._startDriveFocusPoll?.();
             updateDriveStatusText();
         }
 
@@ -418,9 +426,22 @@
     }
 
     function startQuizTimer(minutes) {
-        timeLeftSeconds = minutes * 60;
+        timeLeftSeconds = Math.max(0, Math.floor(Number(minutes) * 60));
+        resumeQuizTimer();
+    }
+
+    function resumeQuizTimer() {
         const timerEl = document.getElementById('quiz-timer-badge');
+        const renderTick = () => {
+            const m = Math.floor(timeLeftSeconds / 60);
+            const s = timeLeftSeconds % 60;
+            timerEl.textContent = `⏱️ Time Left: ${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+            if (timeLeftSeconds <= 120) {
+                timerEl.className = 'px-3.5 py-1.5 bg-rose-100 text-rose-700 rounded-full font-mono text-xs font-bold border border-rose-300 animate-pulse';
+            }
+        };
         timerEl.classList.remove('hidden');
+        renderTick();
 
         clearInterval(timerInterval);
         timerInterval = setInterval(() => {
@@ -432,12 +453,7 @@
                 return;
             }
             timeLeftSeconds--;
-            const m = Math.floor(timeLeftSeconds / 60);
-            const s = timeLeftSeconds % 60;
-            timerEl.textContent = `⏱️ Time Left: ${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-            if (timeLeftSeconds <= 120) {
-                timerEl.className = 'px-3.5 py-1.5 bg-rose-100 text-rose-700 rounded-full font-mono text-xs font-bold border border-rose-300 animate-pulse';
-            }
+            renderTick();
         }, 1000);
     }
 
@@ -486,7 +502,7 @@
         if (hasVid) {
             vidPanel.innerHTML = driveId
                 ? `<iframe src="https://drive.google.com/file/d/${driveId}/preview" class="w-full h-full rounded-2xl" allow="autoplay; fullscreen" allowfullscreen frameborder="0"></iframe>`
-                : `<video controls playsInline src="${esc(c.video_url)}" class="w-full h-full rounded-2xl object-contain"></video>`;
+                : `<video controls playsinline src="${esc(c.video_url)}" class="w-full h-full rounded-2xl object-contain"></video>`;
         }
         if (hasPdf) {
             pdfPanel.innerHTML = `<iframe src="${esc(pdfSrc)}#toolbar=0&navpanes=0" class="w-full h-full" frameborder="0"></iframe>`;
@@ -717,6 +733,7 @@
             '⚠️ Playback Speed වෙනස් කිරීම තහනම්ය. Fullscreen සඳහා ඉහළ දකුණු කෙළවරේ Zoom බොත්තම භාවිතා කරන්න.'
         );
 
+        window._startDriveFocusPoll?.();
         updateDriveStatusText();
 
         const timedTimes = checkpoints.filter(c => !c.isEndCheckpoint && c.pause_time != null).map(c => Number(c.pause_time));
@@ -755,6 +772,7 @@
     function setupSmartVideo(data) {
         clearInterval(driveWatchInterval);
         clearTimeout(driveLoadFallbackTimer);
+        window._stopDriveFocusPoll?.();
         isDrivePlaying = false;
         isDriveLoaded = false;
         driveWatchedSec = 0;
@@ -941,6 +959,7 @@
     function onVideoFinished() {
         videoEnded = true;
         isDrivePlaying = false;
+        window._stopDriveFocusPoll?.();
 
         const nextBtn = document.getElementById('next-btn');
         if (nextBtn) {
@@ -1186,7 +1205,7 @@
         if (!autoSubmit && missing > 0) {
             const proceed = confirm(`පිළිතුරු නොදුන් ප්‍රශ්න ${missing}ක් ඇත. ඔබගේ Quiz එක Submit කිරීමට අවශ්‍යද?`);
             if (!proceed) {
-                startQuizTimer(Math.max(1, Math.ceil(timeLeftSeconds / 60)));
+                resumeQuizTimer();
                 return;
             }
         }
@@ -1221,7 +1240,7 @@
                 const todayStr = new Date().toISOString().split('T')[0];
                 const effectiveStartDate = startedAt || todayStr;
                 try {
-                    const [{ data: latestAtt }] = await Promise.all([
+                    const [{ data: latestAtt, error: attErr }, { error: ccErr }] = await Promise.all([
                         supabaseClient
                             .from('qat_quiz_attempts')
                             .select('id')
@@ -1236,13 +1255,18 @@
                             .eq('gid', String(session.gid))
                             .eq('course_id', String(course.id))
                     ]);
+                    if (attErr) console.warn('Failed to fetch quiz attempt:', attErr.message);
+                    if (ccErr) console.warn('Failed to save quiz answers:', ccErr.message);
                     if (latestAtt && latestAtt.id != null) {
-                        await supabaseClient
+                        const { error: updAttErr } = await supabaseClient
                             .from('qat_quiz_attempts')
                             .update({ answers: studentAnswers })
                             .eq('id', latestAtt.id);
+                        if (updAttErr) console.warn('Failed to save attempt answers:', updAttErr.message);
                     }
-                } catch (e) {}
+                } catch (e) {
+                    console.warn('Post-quiz answer sync error:', e);
+                }
             }
 
             idx = steps.indexOf('result');
@@ -1266,7 +1290,7 @@
         } catch (err) {
             alert('Scoring error: ' + err.message);
             nextBtn.disabled = false;
-            nextBtn.innerText = 'Submit Quiz &check;';
+            nextBtn.innerHTML = 'Submit Quiz &check;';
         }
     }
 
