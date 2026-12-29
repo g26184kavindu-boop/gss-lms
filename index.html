@@ -245,9 +245,11 @@
 
                     const { role } = await LMS.signIn(u, p);
                     if (role === 'qat') localStorage.removeItem(PENDING_STORAGE_KEY);
-                    if (redirectUrl && role === 'qat') {
-                        window.location.replace(decodeURIComponent(redirectUrl));
-                    } else {
+                    const decodedRedirect = redirectUrl ? decodeURIComponent(redirectUrl) : '';
+                  const isSafeRedirect = !!decodedRedirect && !/^[a-z][a-z0-9+.-]*:/i.test(decodedRedirect) && !decodedRedirect.startsWith('//');
+                  if (isSafeRedirect && role === 'qat') {
+                      window.location.replace(decodedRedirect);
+                  } else {
                         window.location.replace(LMS.HOME[role] || 'admin-dashboard.html');
                     }
                 } catch (err) {
