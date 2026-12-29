@@ -382,11 +382,15 @@
                 const u = ctxUser?.userData || {};
                 const payload = {
                     form_type: 'support_ticket',
+                    issue_type: issueType,
+                    support_message: supportMessage,
+                    file_data: base64String,
+                    file_name: name,
                     sender_gid: String(u.super_admin_g_id || u.admin_g_id || u.qat_g_id || u.user_name || ''),
                     sender_name: String(u.super_admin_name || u.admin_name || u.name || u.user_name || ''),
                     sender_role: ctxUser ? (ctxUser.tableName === 'super_admin' ? 'super_admin' : ctxUser.tableName === 'admins' ? 'admin' : 'qat') : '',
                     sender_department: String(u.department || ''),
-                    sender_email: String(u.biz_mail || u.email || ''),
+                    sender_email: String(u.biz_mail || u.email || '')
                 };
 
                 try {
@@ -419,6 +423,11 @@
                 reader.onload = function(e) {
                     const base64Content = e.target.result.split(',')[1];
                     sendData(base64Content, file.name);
+                };
+                reader.onerror = function() {
+                    alert('Failed to read screenshot file.');
+                    sendTicketBtn.innerText = 'Submit Support Ticket / Feedback';
+                    sendTicketBtn.disabled = false;
                 };
                 reader.readAsDataURL(file);
             } else {
