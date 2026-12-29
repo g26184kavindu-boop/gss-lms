@@ -26,7 +26,7 @@
   }
   const hasRole = (session, roles) => !!session && roles.includes(session.role);
   const atLeast = (session, minRole) => !!session && LEVEL[session.role] >= LEVEL[minRole];
-  let presenceCh = null, controlCh = null, presenceMeta = null, presenceStarted = false, heartbeatTimer = null;
+  let presenceCh = null, controlCh = null, presenceMeta = null, presenceStarted = false, heartbeatTimer = null, pagehideBound = false;
   async function sendDbPresencePing(s, isOnline = true) {
     if (!window.supabase || !s || !s.gid) return;
     const db = window.LMS.db;
@@ -62,23 +62,41 @@
       if (showOnline) {
         heartbeatTimer = setInterval(() => sendDbPresencePing(s, true), 25000);
       }
-      window.addEventListener('pagehide', () => {
-        try {
-          if (controlCh) controlCh.send({ type: 'broadcast', event: 'user_offline', payload: { gid: s.gid, role: s.role } });
-          if (presenceCh) db.removeChannel(presenceCh);
-        } catch (e) {}
-      });
+      window.dispatchEvent(new CustomEvent('lms:presence-changed', { detail: { showOnline } }));
+      if (!pagehideBound) {
+        pagehideBound = true;
+        window.addEventListener('pagehide', () => {
+          const cur = getSession();
+          if (!cur || !cur.gid) return;
+          try {
+            if (controlCh) controlCh.send({ type: 'broadcast', event: 'user_offline', payload: { gid: cur.gid, role: cur.role } });
+            if (presenceCh) db.removeChannel(presenceCh);
+          } catch (e) {}
+          try {
+            fetch(`${SUPABASE_URL}/rest/v1/user_presence?gid=eq.${encodeURIComponent(String(cur.gid).trim())}`, {
+              method: 'DELETE',
+              keepalive: true,
+              headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + SUPABASE_ANON_KEY }
+            }).catch(() => {});
+          } catch (e) {}
+        });
+      }
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
   }
   async function stopPresence() {
     if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
+    presenceStarted = false;
     const s = getSession();
     if (s && s.gid) await sendDbPresencePing(s, false);
-    if (!window.supabase) return;
+    if (!window.supabase) {
+      window.dispatchEvent(new CustomEvent('lms:presence-changed', { detail: { showOnline: false } }));
+      return;
+    }
     const db = window.LMS.db;
     if (controlCh) { try { await controlCh.send({ type: 'broadcast', event: 'user_offline', payload: { gid: s ? s.gid : '', role: s ? s.role : '' } }); await db.removeChannel(controlCh); } catch (e) {} controlCh = null; }
     if (presenceCh) { try { if (presenceMeta) await presenceCh.track({ ...presenceMeta, leaving: true }); await db.removeChannel(presenceCh); } catch (e) {} presenceCh = null; }
+    window.dispatchEvent(new CustomEvent('lms:presence-changed', { detail: { showOnline: false } }));
   }
   async function kick(gid) {
     if (!window.supabase || !gid) return;
@@ -193,6 +211,7 @@
       db.from('qat_completed_courses').delete().ilike('gid', cleanGid),
       db.from('qat_quiz_attempts').delete().ilike('gid', cleanGid),
       db.from('retake_audit_logs').delete().ilike('qat_gid', cleanGid),
+      db.from('password_reset_requests').delete().ilike('user_gid', cleanGid),
       db.from('user_presence').delete().ilike('gid', cleanGid)
     ];
     const results = await Promise.allSettled(ops);
