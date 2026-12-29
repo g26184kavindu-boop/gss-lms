@@ -473,6 +473,7 @@
 
     function openFreeReviewMode(c) {
         isReviewMode = true;
+        if (window.__syncVideoFocusPoll) window.__syncVideoFocusPoll();
         document.getElementById('retake-blocked-box').classList.add('hidden');
         document.getElementById('review-mode-box').classList.remove('hidden');
 
