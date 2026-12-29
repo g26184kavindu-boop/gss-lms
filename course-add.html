@@ -183,6 +183,9 @@
 
     const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const round2 = n => Math.round(n * 100) / 100;
+    const MAX_VIDEO_BYTES = 500 * 1024 * 1024;
+    const MAX_PDF_BYTES = 25 * 1024 * 1024;
+    const MAX_QUIZ_IMG_BYTES = 2 * 1024 * 1024;
 
     const urlParams = new URLSearchParams(window.location.search);
     const editId = urlParams.get('edit_id');
@@ -417,15 +420,28 @@
 
         fileInput.addEventListener('change', function() {
             const file = this.files[0];
-            if (file) {
-                const reader = new FileReader();
-                reader.onload = e => {
-                    previewImg.src = e.target.result;
-                    previewContainer.classList.remove('hidden');
-                    clearBtn.classList.remove('hidden');
-                };
-                reader.readAsDataURL(file);
+            if (!file) return;
+            if (!file.type || !file.type.startsWith('image/')) {
+                alert('කරුණාකර වලංගු image ගොනුවක් (JPG, PNG, WebP) තෝරන්න.');
+                this.value = '';
+                return;
             }
+            if (file.size > MAX_QUIZ_IMG_BYTES) {
+                alert('Quiz image එක 2 MB හෝ ඊට අඩු විය යුතුය.');
+                this.value = '';
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = e => {
+                previewImg.src = e.target.result;
+                previewContainer.classList.remove('hidden');
+                clearBtn.classList.remove('hidden');
+            };
+            reader.onerror = () => {
+                alert('Image ගොනුව කියවීමට නොහැකි විය. වෙනත් image එකක් තෝරන්න.');
+                this.value = '';
+            };
+            reader.readAsDataURL(file);
         });
 
         clearBtn.addEventListener('click', () => {
@@ -639,11 +655,25 @@
 
         const hasExistingVideo = !!(existingCourseData?.drive_file_id || existingCourseData?.video_url);
         const hasExistingPdf = !!(existingCourseData?.pdf_file || existingCourseData?.pdf_url);
-        if ((currentFormat === 'video' || currentFormat === 'all') && !videoFile && !hasExistingVideo) {
+        const needsVideo = currentFormat === 'video' || currentFormat === 'all';
+        const needsPdf = currentFormat === 'pdf' || currentFormat === 'all';
+        if (needsVideo && !videoFile && !hasExistingVideo) {
             return alert('කරුණාකර වීඩියෝ ගොනුවක් (MP4 / WebM) upload කරන්න.');
         }
-        if ((currentFormat === 'pdf' || currentFormat === 'all') && !pdfFile && !hasExistingPdf) {
+        if (needsVideo && videoFile) {
+            const vName = String(videoFile.name || '').toLowerCase();
+            const vOkType = (videoFile.type && (videoFile.type === 'video/mp4' || videoFile.type === 'video/webm')) || vName.endsWith('.mp4') || vName.endsWith('.webm');
+            if (!vOkType) return alert('වලංගු MP4 හෝ WebM වීඩියෝ ගොනුවක් තෝරන්න.');
+            if (videoFile.size > MAX_VIDEO_BYTES) return alert('වීඩියෝ ගොනුව 500 MB හෝ ඊට අඩු විය යුතුය.');
+        }
+        if (needsPdf && !pdfFile && !hasExistingPdf) {
             return alert('කරුණාකර PDF ගොනුවක් upload කරන්න.');
+        }
+        if (needsPdf && pdfFile) {
+            const pName = String(pdfFile.name || '').toLowerCase();
+            const pOkType = pdfFile.type === 'application/pdf' || pName.endsWith('.pdf');
+            if (!pOkType) return alert('කරුණාකර වලංගු PDF ගොනුවක් (.pdf) තෝරන්න.');
+            if (pdfFile.size > MAX_PDF_BYTES) return alert('PDF ගොනුව 25 MB හෝ ඊට අඩු විය යුතුය.');
         }
 
         const quizDomItems = finalQuizContainer.querySelectorAll('.final-quiz-item');
@@ -663,8 +693,9 @@
         if (badIndex) return alert(`Question ${badIndex}: ප්‍රශ්නය, options 4ම, නිවැරදි පිළිතුර සහ ලකුණු සම්පූර්ණ කරන්න.`);
 
         const videoQuestions = [];
-        if (currentFormat === 'video' || currentFormat === 'all') {
+        if (needsVideo) {
             let cpErr = '';
+            const seenPauseTimes = new Map();
             document.querySelectorAll('.pause-block').forEach(block => {
                 if (cpErr) return;
                 const pNum = Number(block.dataset.pause);
@@ -688,20 +719,26 @@
                         cpErr = `Pause Point ${pNum}: ප්‍රශ්න එක් කර ඇති නිසා Pause timestamp එක (Hr / Min / Sec) සඳහන් කරන්න.`;
                         return;
                     }
+                    if (seenPauseTimes.has(t)) {
+                        cpErr = `Pause Point ${pNum} සහ Pause Point ${seenPauseTimes.get(t)} එකම timestamp (${formatPauseTime(t)}) එකකට දමා ඇත. කරුණාකර වෙනස් timestamps යොදන්න.`;
+                        return;
+                    }
+                    seenPauseTimes.set(t, pNum);
                     videoQuestions.push({ pause_point: pNum, pause_time: t, questions: qs });
                 }
             });
             if (cpErr) return alert(cpErr);
+            videoQuestions.sort((a, b) => a.pause_time - b.pause_time);
         }
 
         submitBtn.disabled = true;
         submitBtn.innerText = 'Processing...';
 
         try {
-            let drive_file_id = existingCourseData?.drive_file_id || '';
-            let pdf_url = existingCourseData?.pdf_file || existingCourseData?.pdf_url || '';
+            let drive_file_id = needsVideo ? (existingCourseData?.drive_file_id || '') : '';
+            let pdf_url = needsPdf ? (existingCourseData?.pdf_file || existingCourseData?.pdf_url || '') : '';
 
-            if (videoFile) {
+            if (needsVideo && videoFile) {
                 try {
                     submitBtn.innerText = 'Uploading Video (0%)...';
                     if (progressWrap) progressWrap.classList.remove('hidden');
@@ -720,7 +757,7 @@
                 } catch (e) { alert('Video upload error: ' + e.message); return resetBtn(); }
             }
 
-            if (pdfFile) {
+            if (needsPdf && pdfFile) {
                 submitBtn.innerText = 'Uploading PDF...';
                 const fileName = `${Date.now()}_${pdfFile.name.replace(/[^a-zA-Z0-9_.-]/g, '_')}`;
                 const { error: upErr } = await supabaseClient.storage.from('course-pdfs').upload(fileName, pdfFile);
@@ -742,7 +779,14 @@
                 let questionImageUrl = existingImgUrl;
                 if (imgInput.files && imgInput.files[0]) {
                     const imgFile = imgInput.files[0];
-                    const imgFileName = `quiz_${targetCourseId}_q${i + 1}_${Date.now()}.${imgFile.name.split('.').pop()}`;
+                    if (!imgFile.type || !imgFile.type.startsWith('image/')) {
+                        throw new Error(`Question ${i + 1}: වලංගු image ගොනුවක් තෝරන්න.`);
+                    }
+                    if (imgFile.size > MAX_QUIZ_IMG_BYTES) {
+                        throw new Error(`Question ${i + 1}: image එක 2 MB හෝ ඊට අඩු විය යුතුය.`);
+                    }
+                    const imgExt = String(imgFile.name.split('.').pop() || 'png').replace(/[^a-zA-Z0-9]/g, '').toLowerCase() || 'png';
+                    const imgFileName = `quiz_${targetCourseId}_q${i + 1}_${Date.now()}.${imgExt}`;
                     const { error: imgErr } = await supabaseClient.storage.from('course-pdfs').upload(imgFileName, imgFile);
                     if (imgErr) throw new Error(`Question ${i + 1} image upload failed: ${imgErr.message}`);
                     questionImageUrl = supabaseClient.storage.from('course-pdfs').getPublicUrl(imgFileName).data.publicUrl;
@@ -806,5 +850,6 @@
     });
 </script>
     <script src="lms-lang.js?v=4"></script>
+    <script src="lms-calls.js?v=1"></script>
 </body>
 </html>
