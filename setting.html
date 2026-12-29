@@ -378,12 +378,15 @@
             sendTicketBtn.disabled = true;
 
             const sendData = async (base64String, name) => {
+                const ctxUser = getActiveUserContext();
+                const u = ctxUser?.userData || {};
                 const payload = {
                     form_type: 'support_ticket',
-                    issue_type: issueType,
-                    support_message: supportMessage,
-                    file_data: base64String,
-                    file_name: name
+                    sender_gid: String(u.super_admin_g_id || u.admin_g_id || u.qat_g_id || u.user_name || ''),
+                    sender_name: String(u.super_admin_name || u.admin_name || u.name || u.user_name || ''),
+                    sender_role: ctxUser ? (ctxUser.tableName === 'super_admin' ? 'super_admin' : ctxUser.tableName === 'admins' ? 'admin' : 'qat') : '',
+                    sender_department: String(u.department || ''),
+                    sender_email: String(u.biz_mail || u.email || ''),
                 };
 
                 try {
