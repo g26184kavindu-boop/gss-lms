@@ -321,7 +321,10 @@
                         alert('Database update error: ' + error.message);
                         return;
                     }
-                    if (updateData.password) userData.password = updateData.password;
+                    if (updateData.password) {
+                        userData.password = updateData.password;
+                        userData.confirm_password = updateData.confirm_password;
+                    }
                     if (updateData.profile_picture) userData.profile_picture = updateData.profile_picture;
                 }
 
