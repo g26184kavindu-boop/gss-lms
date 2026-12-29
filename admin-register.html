@@ -10,7 +10,7 @@
     <!-- 2. Core App Logic -->
     <script src="lms-core.js"></script>
     <script src="lms-auth.js"></script>
-    <script>LMS.guard(['admin', 'super_admin']);</script>
+    <script>LMS.guard(['super_admin']);</script>
     <style>
         .custom-scroll::-webkit-scrollbar { width: 5px; }
         .custom-scroll::-webkit-scrollbar-track { background: transparent; }
@@ -111,7 +111,7 @@
             if (data && data.length) {
                 const sel = document.getElementById('admin-dept');
                 sel.innerHTML = '<option value="" disabled selected>Select Department</option>' + 
-                    data.map(d => `<option value="${d.name}">${d.name} Department</option>`).join('');
+                    data.map(d => `<option value="${LMS.esc(d.name)}">${LMS.esc(d.name)} Department</option>`).join('');
             }
         } catch(e) {}
     }
@@ -148,11 +148,15 @@
 
             try {
                 // Cross-Table Uniqueness Verification
+                const qv = LMS.postgrestVal;
                 const [admCheck, qatCheck, saCheck] = await Promise.all([
-                    supabaseClient.from('admins').select('admin_g_id').or(`admin_g_id.ilike.${gid},user_name.ilike.${username},email.ilike.${email}`),
-                    supabaseClient.from('qats').select('qat_g_id').or(`qat_g_id.ilike.${gid},user_name.ilike.${username},email.ilike.${email}`),
-                    supabaseClient.from('super_admin').select('super_admin_g_id').or(`super_admin_g_id.ilike.${gid},user_name.ilike.${username},biz_mail.ilike.${email}`)
+                    supabaseClient.from('admins').select('admin_g_id').or(`admin_g_id.ilike.${qv(gid)},user_name.ilike.${qv(username)},email.ilike.${qv(email)}`),
+                    supabaseClient.from('qats').select('qat_g_id').or(`qat_g_id.ilike.${qv(gid)},user_name.ilike.${qv(username)},email.ilike.${qv(email)}`),
+                    supabaseClient.from('super_admin').select('super_admin_g_id').or(`super_admin_g_id.ilike.${qv(gid)},user_name.ilike.${qv(username)},biz_mail.ilike.${qv(email)}`)
                 ]);
+                if (admCheck.error) throw admCheck.error;
+                if (qatCheck.error) throw qatCheck.error;
+                if (saCheck.error) throw saCheck.error;
 
                 if ((admCheck.data?.length > 0) || (qatCheck.data?.length > 0) || (saCheck.data?.length > 0)) {
                     registerBtn.innerText = "Register Trainer";
