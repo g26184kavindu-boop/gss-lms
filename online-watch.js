@@ -125,18 +125,22 @@
         if ($('online-qats')) $('online-qats').textContent = allRows.filter(r => r.role === 'qat').length;
 
         // Render Online Table
-        $('online-tbody').innerHTML = allRows.length ? allRows.map(r => {
+        const nextHtml = allRows.length ? allRows.map(r => {
             const badge = r.role === 'admin' ? 'bg-emerald-50 text-emerald-600' : 'bg-amber-50 text-amber-600';
             const mins = Math.floor((now - (r.since || now)) / 60000);
-            const since = mins < 1 ? 'දැන් (Just now)' : mins + ' min ago';
+            const since = mins < 1 ? 'Just now' : mins + ' min ago';
             return `<tr class="hover:bg-gray-50/50">
-                <td class="py-2.5 px-3"><span class="px-2.5 py-1 text-xs font-semibold ${badge} rounded-full">${r.role === 'admin' ? 'Admin' : 'QAT'}</span></td>
+                <td class="py-2.5 px-3"><span class="px-2.5 py-1 text-xs font-semibold ${badge} rounded-full">${r.role === 'admin' ? 'Trainer' : 'QAT'}</span></td>
                 <td class="py-2.5 px-3 font-mono text-xs font-semibold text-stone-700">${esc(r.gid)}</td>
                 <td class="py-2.5 px-3 text-sm text-stone-800 font-medium">${esc(r.name)}</td>
                 <td class="py-2.5 px-3 text-xs text-stone-600 font-medium">${esc(r.department || 'Training')}</td>
                 <td class="py-2.5 px-3 text-xs text-stone-500">${since}</td>
             </tr>`;
-        }).join('') : `<tr><td colspan="5" class="py-4 text-center text-stone-400 text-sm">දැන් කිසිවෙකු online නෑ (No active members online)</td></tr>`;
+        }).join('') : `<tr><td colspan="5" class="py-4 text-center text-stone-400 text-sm">No active members online</td></tr>`;
+        if (nextHtml !== lastOnlineHtml) {
+            lastOnlineHtml = nextHtml;
+            $('online-tbody').innerHTML = nextHtml;
+        }
     }
 
     function start() {
