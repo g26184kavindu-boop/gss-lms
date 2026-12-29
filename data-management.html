@@ -349,6 +349,7 @@
                 if (data.qats?.length) await supabaseClient.from('qats').upsert(data.qats);
                 if (data.courses?.length) await supabaseClient.from('courses').upsert(data.courses);
                 if (data.qat_completed_courses?.length) await supabaseClient.from('qat_completed_courses').upsert(data.qat_completed_courses);
+                if (data.retake_audit_logs?.length) await supabaseClient.from('retake_audit_logs').upsert(data.retake_audit_logs);
 
                 alert("Database restored successfully!");
                 logActivity('Restore Backup', `Database restored from file: ${file.name}`);
