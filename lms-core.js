@@ -48,7 +48,7 @@
       const showOnline = !(s.user && s.user.show_online_status === false);
       presenceMeta = { role: s.role, gid: s.gid, name: s.name, department: s.user?.department || 'Training', since };
       if (showOnline) {
-        await sendDbPresencePing(s, true);
+        if (s.role === 'admin' || s.role === 'qat') await sendDbPresencePing(s, true);
         presenceCh = db.channel('lms-online', { config: { presence: { key: `${s.role}_${s.gid}` } } });
         presenceCh.subscribe(async st => { if (st === 'SUBSCRIBED') await presenceCh.track(presenceMeta); });
       } else {
