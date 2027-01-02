@@ -398,7 +398,7 @@
                     }
                 }
 
-                if (Object.keys(updateData).length > 0 || privacyChanged) {
+                if (Object.keys(updateData).length > 0 || privacyChanged || passwordChanged) {
                     alert('Settings updated successfully!');
                     document.getElementById('current-password').value = '';
                     document.getElementById('new-password').value = '';
