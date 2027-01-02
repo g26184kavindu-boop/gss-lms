@@ -186,14 +186,14 @@
       const myCourseById = new Map(courses.map(c => [String(c.id), c]));
       const myCourseIds = courses.map(c => String(c.id)).filter(Boolean);
 
-      const allQatsData = await get(db.from('qats').select('*'), 'qats');
+      const allQatsData = await get(db.from('qats').select('qat_g_id, user_name, name, email, contact, department, status, registered_via_admin, registered_via_course, profile_visibility'), 'qats');
       const validQatGids = new Set(
         allQatsData.map(q => String(q.qat_g_id || '').trim().toLowerCase()).filter(Boolean)
       );
 
       if (myCourseIds.length > 0 && myGid) {
         const rawDone = await get(
-          db.from('qat_completed_courses').select('*').in('course_id', myCourseIds),
+          db.from('qat_completed_courses').select('id, gid, qat_name, course_id, course_name, admin_g_id, department, score, total_marks, passed, status, retake_allowed, complete_date, starting_date, quiz_breakdown, answers').in('course_id', myCourseIds),
           'completed'
         );
         done = rawDone.filter(d => {
