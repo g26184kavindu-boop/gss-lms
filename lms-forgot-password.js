@@ -582,10 +582,13 @@
           onClick: function () {
             var pwd = pwIn.value.trim();
             if (pwd.length < 8) { showToast('New password must be at least 8 characters.', 'error'); return; }
-            findAccount(req.user_gid).then(function (found) {
-              if (!found) throw new Error('Account not found.');
-              var path = found.meta.table + '?' + encodeURIComponent(found.meta.idCol) + '=eq.' + encodeURIComponent(found.row[found.meta.idCol]);
-              return sbFetch(path, { method: 'PATCH', body: { password: pwd, confirm_password: pwd } });
+            var sessionToken = localStorage.getItem('lms_session_token') || '';
+            if (!sessionToken) { showToast('Session expired. Please login again.', 'error'); return; }
+            sbRpc('lms_admin_reset_password', {
+              p_token: sessionToken,
+              p_target_gid: req.user_gid,
+              p_new_password: pwd,
+              p_request_id: String(req.id)
             }).then(function () {
               return sbFetch('password_reset_requests?id=eq.' + encodeURIComponent(req.id), {
                 method: 'PATCH',
