@@ -11,13 +11,18 @@
 
   var SUPABASE_URL = 'https://vdglyvehezapesbrovqp.supabase.co';
   var SUPABASE_ANON_KEY = 'sb_publishable_t0AeLmN1tQkQLaH5s968eA_KSeFdTGl';
-  var ICE_CONFIG = {
-    iceServers: [
-      { urls: 'stun:stun.l.google.com:19302' },
-      { urls: 'stun:stun1.l.google.com:19302' },
-      { urls: 'stun:stun2.l.google.com:19302' },
-    ],
-  };
+  var DEFAULT_STUN_SERVERS = [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun2.l.google.com:19302' },
+    { urls: 'stun:stun.cloudflare.com:3478' },
+  ];
+  function getIceConfig() {
+    var customTurn = Array.isArray(window.GSS_TURN_SERVERS) ? window.GSS_TURN_SERVERS : [];
+    return {
+      iceServers: DEFAULT_STUN_SERVERS.concat(customTurn),
+    };
+  }
 
   /* ---------- Session Helpers ---------- */
   function readJson(key) {
@@ -316,6 +321,7 @@
   var durTimer = null;
   var ringTimeout = null;
   var discTimer = null;
+  var iceRestarted = false;
 
   var remoteAudioEl = null;
 
@@ -412,6 +418,7 @@
     remoteCamOff = false;
     remoteMuted = false;
     startedAt = null;
+    iceRestarted = false;
     renderOverlay();
   }
 
@@ -425,7 +432,8 @@
 
   function setupPc(callId, stream) {
     if (pc) try { pc.close(); } catch (e) {}
-    pc = new RTCPeerConnection(ICE_CONFIG);
+    iceRestarted = false;
+    pc = new RTCPeerConnection(getIceConfig());
     stream.getTracks().forEach(function (t) { pc.addTrack(t, stream); });
     remoteStream = new MediaStream();
 
@@ -466,6 +474,7 @@
       if (!pc) return;
       var st = pc.connectionState;
       if (st === 'connected') {
+        iceRestarted = false;
         if (discTimer) { clearTimeout(discTimer); discTimer = null; }
         if (ringTimeout) { clearTimeout(ringTimeout); ringTimeout = null; }
         if (status !== 'connected') {
@@ -482,16 +491,33 @@
           renderOverlay();
         }
       } else if (st === 'disconnected') {
+        if (!iceRestarted && typeof pc.restartIce === 'function') {
+          iceRestarted = true;
+          try { pc.restartIce(); } catch (e) {}
+        }
         if (!discTimer) {
           discTimer = setTimeout(function () {
             if (pc && (pc.connectionState === 'disconnected' || pc.connectionState === 'failed')) {
               toast('Call connection lost.', true);
               cleanup();
             }
-          }, 6000);
+          }, 7000);
         }
       } else if (st === 'failed') {
-        toast('ඇමතුම සම්බන්ධ කිරීමට නොහැකි විය (Network/NAT block).', true);
+        if (!iceRestarted && typeof pc.restartIce === 'function') {
+          iceRestarted = true;
+          try { pc.restartIce(); } catch (e) {}
+          if (!discTimer) {
+            discTimer = setTimeout(function () {
+              if (pc && pc.connectionState !== 'connected') {
+                toast('ඇමතුම සම්බන්ධ කිරීමට නොහැකි විය (Network/NAT block). TURN server (window.GSS_TURN_SERVERS) අවශ්‍ය විය හැක.', true);
+                cleanup();
+              }
+            }, 7000);
+          }
+          return;
+        }
+        toast('ඇමතුම සම්බන්ධ කිරීමට නොහැකි විය (Network/NAT block). TURN server (window.GSS_TURN_SERVERS) අවශ්‍ය විය හැක.', true);
         cleanup();
       }
     };
@@ -976,12 +1002,26 @@
     mountUI();
 
     var pSubscribed = false;
-    var pCh = sb.channel('lms-call-presence', {
-      config: { presence: { key: myGidNorm } },
-    });
+    var pPollTimer = null;
+    var existingOnline = null;
+    try {
+      existingOnline =
+        typeof sb.getChannels === 'function'
+          ? sb.getChannels().find(function (c) {
+              return c && (c.topic === 'realtime:lms-online' || c.topic === 'lms-online');
+            })
+          : null;
+    } catch (e) {}
+    var reusingSharedPresence = !!existingOnline;
+    var pCh = reusingSharedPresence
+      ? existingOnline
+      : sb.channel('lms-call-presence', {
+          config: { presence: { key: myGidNorm } },
+        });
 
     function applyPresenceVisibility(showOnline) {
       session.showOnline = !!showOnline;
+      if (reusingSharedPresence) return;
       if (!pCh || !pSubscribed) return;
       try {
         if (session.showOnline) {
@@ -1024,18 +1064,33 @@
       } catch (e) {}
     }
 
-    pCh
-      .on('presence', { event: 'sync' }, syncPeers)
-      .on('presence', { event: 'join' }, syncPeers)
-      .on('presence', { event: 'leave' }, syncPeers)
-      .subscribe(function (st) {
-        if (st === 'SUBSCRIBED') {
-          pSubscribed = true;
-          var latest = getSession();
-          var visible = latest ? latest.showOnline !== false : session.showOnline !== false;
-          applyPresenceVisibility(visible);
-        }
-      });
+    if (reusingSharedPresence) {
+      pSubscribed = true;
+      var alreadySub = pCh.state === 'joined' || pCh.state === 'joining';
+      if (!alreadySub) {
+        try {
+          pCh
+            .on('presence', { event: 'sync' }, syncPeers)
+            .on('presence', { event: 'join' }, syncPeers)
+            .on('presence', { event: 'leave' }, syncPeers);
+        } catch (e) {}
+      }
+      syncPeers();
+      pPollTimer = setInterval(syncPeers, 4000);
+    } else {
+      pCh
+        .on('presence', { event: 'sync' }, syncPeers)
+        .on('presence', { event: 'join' }, syncPeers)
+        .on('presence', { event: 'leave' }, syncPeers)
+        .subscribe(function (st) {
+          if (st === 'SUBSCRIBED') {
+            pSubscribed = true;
+            var latest = getSession();
+            var visible = latest ? latest.showOnline !== false : session.showOnline !== false;
+            applyPresenceVisibility(visible);
+          }
+        });
+    }
 
     window.addEventListener('lms:presence-changed', function (e) {
       var latest = getSession();
@@ -1046,6 +1101,7 @@
           ? latest.showOnline !== false
           : true;
       applyPresenceVisibility(next);
+      if (reusingSharedPresence) syncPeers();
     });
 
     var inbox = sb.channel('lms-call-inbox:' + myGidNorm, {
@@ -1113,8 +1169,11 @@
         }
       } catch (e) {}
       cleanup();
+      if (pPollTimer) { clearInterval(pPollTimer); pPollTimer = null; }
       applyPresenceVisibility(false);
-      try { sb.removeChannel(pCh); } catch (e) {}
+      if (!reusingSharedPresence) {
+        try { sb.removeChannel(pCh); } catch (e) {}
+      }
       try { sb.removeChannel(inbox); } catch (e) {}
       try { if (ctrlCh) sb.removeChannel(ctrlCh); } catch (e) {}
     }
@@ -1139,18 +1198,24 @@
     }
 
     window.addEventListener('pagehide', function () {
+      if (pPollTimer) { clearInterval(pPollTimer); pPollTimer = null; }
       if (activeCall && roomCh) {
         roomCh.send({ type: 'broadcast', event: 'call:end', payload: { callId: activeCall.callId, fromGid: myGidNorm } });
       }
-      try { if (pCh && typeof pCh.untrack === 'function') pCh.untrack(); } catch (e) {}
+      if (!reusingSharedPresence) {
+        try { if (pCh && typeof pCh.untrack === 'function') pCh.untrack(); } catch (e) {}
+      }
       cleanup();
     });
 
     window.addEventListener('beforeunload', function () {
+      if (pPollTimer) { clearInterval(pPollTimer); pPollTimer = null; }
       if (activeCall && roomCh) {
         roomCh.send({ type: 'broadcast', event: 'call:end', payload: { callId: activeCall.callId, fromGid: myGidNorm } });
       }
-      try { if (pCh && typeof pCh.untrack === 'function') pCh.untrack(); } catch (e) {}
+      if (!reusingSharedPresence) {
+        try { if (pCh && typeof pCh.untrack === 'function') pCh.untrack(); } catch (e) {}
+      }
       cleanup();
     });
   }
