@@ -59,7 +59,7 @@
         if (msg && msg.payload && msg.payload.gid === s.gid) { alert('ඔබේ account එක disable / delete කර ඇත. නැවත login වෙන්න.'); logout(); }
       }).subscribe(async st => { if (st === 'SUBSCRIBED' && showOnline) await controlCh.send({ type: 'broadcast', event: 'user_online', payload: presenceMeta }); });
       if (heartbeatTimer) clearInterval(heartbeatTimer);
-      if (showOnline) {
+      if (showOnline && (s.role === 'admin' || s.role === 'qat')) {
         heartbeatTimer = setInterval(() => sendDbPresencePing(s, true), 25000);
       }
       window.dispatchEvent(new CustomEvent('lms:presence-changed', { detail: { showOnline } }));
