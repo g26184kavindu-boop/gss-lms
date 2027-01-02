@@ -7,7 +7,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-    <script src="lms-core.js"></script>
+    <script src="lms-core.js?v=2"></script>
     <script>LMS.guard(['super_admin']);</script>
     <style>
         .custom-scroll::-webkit-scrollbar{width:5px}
@@ -400,10 +400,10 @@
     async function fetchSuperAdminDataFromDB() {
         try {
             const [aRes, cRes, qRes, ccRes, attRes, rLogRes] = await Promise.all([
-                supabaseClient.from('admins').select('*'),
-                supabaseClient.from('courses').select('*'),
-                supabaseClient.from('qats').select('*'),
-                supabaseClient.from('qat_completed_courses').select('*'),
+                supabaseClient.from('admins').select('admin_g_id, admin_name, user_name, email, contact, department, status, profile_visibility'),
+                supabaseClient.from('courses').select('id, name, department, created_by, created_at, format'),
+                supabaseClient.from('qats').select('qat_g_id, user_name, name, email, contact, department, status, registered_via_admin, profile_visibility'),
+                supabaseClient.from('qat_completed_courses').select('id, gid, qat_name, course_id, course_name, admin_g_id, department, score, total_marks, passed, status, retake_allowed, complete_date, starting_date, quiz_breakdown, answers'),
                 supabaseClient.from('qat_quiz_attempts').select('gid, course_id'),
                 supabaseClient.from('retake_audit_logs').select('qat_gid, course_id')
             ]);
@@ -515,10 +515,15 @@
         tbody.innerHTML = globalQatsData.slice(0, 10).map(q => {
             const st = String(q.status || 'Active').toLowerCase();
             const cls = st === 'pending' ? 'bg-amber-100 text-amber-800' : st === 'disabled' ? 'bg-rose-50 text-rose-600' : 'bg-emerald-50 text-emerald-600';
-            const isPrivate = String(q.profile_visibility || 'public').toLowerCase() === 'private';
+            const vis = String(q.profile_visibility || 'public').toLowerCase();
+            const isPrivate = vis === 'private';
+            const isAdminsOnly = vis === 'admins-only';
+            const visBadge = isPrivate
+                ? ' <span class="ml-1 px-1.5 py-0.5 text-[10px] font-semibold bg-stone-100 text-stone-500 rounded">Private</span>'
+                : (isAdminsOnly ? ' <span class="ml-1 px-1.5 py-0.5 text-[10px] font-semibold bg-blue-50 text-blue-700 rounded">Admins Only</span>' : '');
             const emailCell = isPrivate && !isGeneralAdmin
                 ? '<span class="italic text-stone-400">Hidden (Private)</span>'
-                : `${esc(q.email || '-')}${isPrivate ? ' <span class="ml-1 px-1.5 py-0.5 text-[10px] font-semibold bg-stone-100 text-stone-500 rounded">Private</span>' : ''}`;
+                : `${esc(q.email || '-')}${visBadge}`;
             return `
             <tr class="hover:bg-gray-50/50">
                 <td class="py-3 px-2 font-mono text-xs font-semibold text-stone-700">${esc(q.qat_g_id || q.gid || '-')}</td>
@@ -590,13 +595,13 @@
 
         try {
             const ccQuery = r.id != null
-                ? supabaseClient.from('qat_completed_courses').select('*').eq('id', r.id).maybeSingle()
-                : supabaseClient.from('qat_completed_courses').select('*').eq('gid', String(r.gid)).eq('course_id', String(r.course_id)).maybeSingle();
+                ? supabaseClient.from('qat_completed_courses').select('id, gid, course_id, quiz_breakdown, answers').eq('id', r.id).maybeSingle()
+                : supabaseClient.from('qat_completed_courses').select('id, gid, course_id, quiz_breakdown, answers').eq('gid', String(r.gid)).eq('course_id', String(r.course_id)).maybeSingle();
 
             const [cRes, ccRes, attRes] = await Promise.all([
                 supabaseClient.from('courses').select('id, name, final_quizzes').eq('id', String(r.course_id)).maybeSingle(),
                 ccQuery,
-                supabaseClient.from('qat_quiz_attempts').select('*').eq('gid', String(r.gid)).eq('course_id', String(r.course_id)).order('id', { ascending: false })
+                supabaseClient.from('qat_quiz_attempts').select('id, gid, course_id, quiz_breakdown, answers').eq('gid', String(r.gid)).eq('course_id', String(r.course_id)).order('id', { ascending: false })
             ]);
 
             const courseQuizList = Array.isArray(cRes.data?.final_quizzes) ? cRes.data.final_quizzes : [];
@@ -845,7 +850,7 @@
         try {
             const { data: logs, error } = await supabaseClient
                 .from('retake_audit_logs')
-                .select('*')
+                .select('granted_at, department, super_admin_name, super_admin_gid, qat_name, qat_gid, course_id, course_name')
                 .order('granted_at', { ascending: false })
                 .limit(50);
 
@@ -989,79 +994,19 @@
         btn.innerText = 'Verifying Password...';
 
         try {
-            const { data: myAccount, error: myAccErr } = await supabaseClient.from('super_admin').select('*').eq('user_name', currentSessionUser.user_name).maybeSingle();
-            if (myAccErr) throw myAccErr;
-            if (!myAccount || String(myAccount.password).trim() !== pwd.trim()) {
-                err.textContent = 'ඔබ ඇතුල් කළ Password එක වැරදියි.';
-                err.classList.remove('hidden');
-                btn.disabled = false;
-                btn.innerText = 'Transfer Ownership & Logout';
-                return;
-            }
-
+            const sessionToken = window.LMS && typeof LMS.getSessionToken === 'function' ? LMS.getSessionToken() : (localStorage.getItem('lms_session_token') || '');
+            if (!sessionToken) throw new Error('Your session has expired. Please logout and login again.');
             const sep = targetVal.indexOf('_');
             const targetType = targetVal.slice(0, sep);
             const targetGid = targetVal.slice(sep + 1);
-            if (String(targetGid).trim().toLowerCase() === String(myAccount.super_admin_g_id || '').trim().toLowerCase()) {
-                throw new Error('ඔබට ඔබේම ගිණුමට තනතුර පැවරිය නොහැක.');
-            }
-            const promoteAdminToSuperAdmin = async (newDept) => {
-                const { data: admInfo, error: aErr } = await supabaseClient.from('admins').select('*').eq('admin_g_id', targetGid).single();
-                if (aErr || !admInfo) throw (aErr || new Error('Selected trainer not found.'));
-                const { data: existingSa, error: exSaErr } = await supabaseClient.from('super_admin').select('super_admin_g_id').eq('super_admin_g_id', admInfo.admin_g_id).maybeSingle();
-                if (exSaErr) throw exSaErr;
-                if (existingSa) {
-                    const { error: updSaErr } = await supabaseClient.from('super_admin').update({
-                        user_name: admInfo.user_name, super_admin_name: admInfo.admin_name,
-                        biz_mail: admInfo.email, contact: admInfo.contact,
-                        password: admInfo.password, confirm_password: admInfo.password,
-                        department: newDept
-                    }).eq('super_admin_g_id', existingSa.super_admin_g_id);
-                    if (updSaErr) throw updSaErr;
-                } else {
-                    const { error: insErr } = await supabaseClient.from('super_admin').insert([{
-                        user_name: admInfo.user_name, super_admin_g_id: admInfo.admin_g_id, super_admin_name: admInfo.admin_name,
-                        biz_mail: admInfo.email, contact: admInfo.contact, password: admInfo.password, confirm_password: admInfo.password, department: newDept
-                    }]);
-                    if (insErr) throw insErr;
-                }
-            };
-            if (isGeneralAdmin) {
-                if (targetType === 'sa') {
-                    const { error: pErr } = await supabaseClient.from('super_admin').update({ department: 'General' }).eq('super_admin_g_id', targetGid);
-                    if (pErr) throw pErr;
-                } else {
-                    await promoteAdminToSuperAdmin('General');
-                }
-            } else {
-                await promoteAdminToSuperAdmin(loggedSuperAdminDept);
-            }
-
-            if (outAction === 'deactivate') {
-                const { error: delErr } = await supabaseClient.from('super_admin').delete().eq('user_name', currentSessionUser.user_name);
-                if (delErr) throw delErr;
-            } else {
-                const { data: existingAdm, error: exErr } = await supabaseClient.from('admins').select('admin_g_id').eq('admin_g_id', myAccount.super_admin_g_id).maybeSingle();
-                if (exErr) throw exErr;
-                if (!existingAdm) {
-                    const demoteDept = (myAccount.department && myAccount.department !== 'General' && myAccount.department !== 'All') ? myAccount.department : 'Training';
-                    const { error: demErr } = await supabaseClient.from('admins').insert([{
-                        user_name: myAccount.user_name,
-                        admin_g_id: myAccount.super_admin_g_id,
-                        admin_name: myAccount.super_admin_name,
-                        email: myAccount.biz_mail,
-                        contact: myAccount.contact,
-                        department: demoteDept,
-                        status: 'Active',
-                        password: myAccount.password,
-                        confirm_password: myAccount.password
-                    }]);
-                    if (demErr) throw demErr;
-                }
-                const { error: delErr } = await supabaseClient.from('super_admin').delete().eq('user_name', currentSessionUser.user_name);
-                if (delErr) throw delErr;
-            }
-
+            const { error: hoErr } = await supabaseClient.rpc('lms_handover_role', {
+                p_token: sessionToken,
+                p_password: pwd.trim(),
+                p_target_type: targetType,
+                p_target_gid: targetGid,
+                p_outgoing_action: outAction
+            });
+            if (hoErr) throw hoErr;
             alert('තනතුර සාර්ථකව පවරන ලදී!');
             LMS.logout();
         } catch (ex) {
@@ -1098,24 +1043,18 @@
         btn.disabled = true;
         btn.innerText = 'Verifying...';
         try {
-            const { data: liveAcc, error: fetchErr } = await supabaseClient
-                .from('super_admin')
-                .select('super_admin_g_id, password')
-                .eq('super_admin_g_id', currentSessionUser.super_admin_g_id)
-                .maybeSingle();
-            if (fetchErr) throw fetchErr;
-            if (!liveAcc || String(liveAcc.password ?? '') !== cur) {
-                err.textContent = 'Current password is incorrect.';
-                err.classList.remove('hidden');
-                return;
-            }
+            const sessionToken = window.LMS && typeof LMS.getSessionToken === 'function' ? LMS.getSessionToken() : (localStorage.getItem('lms_session_token') || '');
+            if (!sessionToken) throw new Error('Your session has expired. Please logout and login again.');
             btn.innerText = 'Updating...';
-            const { error } = await supabaseClient
-                .from('super_admin')
-                .update({ password: npw, confirm_password: npw })
-                .eq('super_admin_g_id', currentSessionUser.super_admin_g_id);
+            const { error } = await supabaseClient.rpc('lms_change_password', {
+                p_token: sessionToken,
+                p_current_password: cur,
+                p_new_password: npw
+            });
             if (error) throw error;
-            currentSessionUser.password = npw;
+            delete currentSessionUser.password;
+            delete currentSessionUser.confirm_password;
+            delete currentSessionUser.password_hash;
             localStorage.setItem('currentSuperAdmin', JSON.stringify(currentSessionUser));
             alert('Password updated successfully!');
             closePwModal();
@@ -1129,9 +1068,9 @@
     });
 </script>
 
-<script src="online-watch.js"></script>
-    <script src="lms-calls.js?v=1"></script>
-    <script src="lms-forgot-password.js?v=3"></script>
+<script src="online-watch.js?v=2"></script>
+    <script src="lms-calls.js?v=2"></script>
+    <script src="lms-forgot-password.js?v=4"></script>
     <script src="lms-lang.js?v=4"></script>
 </body>
 </html>
