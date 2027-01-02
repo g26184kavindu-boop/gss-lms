@@ -7,8 +7,8 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-    <script src="lms-core.js"></script>
-    <script src="lms-auth.js"></script>
+    <script src="lms-core.js?v=2"></script>
+    <script src="lms-auth.js?v=2"></script>
     <script>LMS.guard(['admin', 'super_admin']);</script>
     <style>
         .custom-scroll::-webkit-scrollbar { width: 5px; }
@@ -251,8 +251,8 @@
 
         try {
             const [qRes, ccRes, cRes, aRes, attRes, rLogRes] = await Promise.all([
-                supabaseClient.from('qats').select('*').order('qat_g_id', { ascending: true }),
-                supabaseClient.from('qat_completed_courses').select('*').order('complete_date', { ascending: false }),
+                supabaseClient.from('qats').select('qat_g_id, user_name, name, email, contact, department, status, join_date, registered_via_admin, registered_via_course, profile_visibility').order('qat_g_id', { ascending: true }),
+                supabaseClient.from('qat_completed_courses').select('id, gid, qat_name, course_id, course_name, admin_g_id, department, score, total_marks, passed, status, retake_allowed, starting_date, complete_date, created_at, quiz_breakdown, answers').order('complete_date', { ascending: false }),
                 supabaseClient.from('courses').select('id, name, created_by, department'),
                 supabaseClient.from('admins').select('admin_g_id, department'),
                 supabaseClient.from('qat_quiz_attempts').select('gid, course_id, attempted_at'),
@@ -375,10 +375,15 @@
                     }
                     if (!btns) btns = '<span class="text-xs text-stone-400">-</span>';
 
-                    const isPrivate = String(qat.profile_visibility || 'public').toLowerCase() === 'private';
+                    const vis = String(qat.profile_visibility || 'public').toLowerCase();
+                    const isPrivate = vis === 'private';
+                    const isAdminsOnly = vis === 'admins-only';
+                    const visBadge = isPrivate
+                        ? ' <span class="ml-1 px-1.5 py-0.5 text-[10px] font-semibold bg-stone-100 text-stone-500 rounded">Private</span>'
+                        : (isAdminsOnly ? ' <span class="ml-1 px-1.5 py-0.5 text-[10px] font-semibold bg-amber-50 text-amber-700 rounded">Admins Only</span>' : '');
                     const emailDisplay = isPrivate && !isGeneralAdmin
                         ? '<span class="italic text-stone-400">Hidden (Private)</span>'
-                        : `${esc(qat.email || '-')}${isPrivate ? ' <span class="ml-1 px-1.5 py-0.5 text-[10px] font-semibold bg-stone-100 text-stone-500 rounded">Private</span>' : ''}`;
+                        : `${esc(qat.email || '-')}${visBadge}`;
                     const phoneDisplay = isPrivate && !isGeneralAdmin
                         ? '<span class="italic text-stone-400">Hidden (Private)</span>'
                         : esc(qat.contact || '-');
@@ -467,8 +472,8 @@
         try {
             const [cRes, ccRes, attRes] = await Promise.all([
                 supabaseClient.from('courses').select('id, name, final_quizzes').eq('id', String(r.course_id)).maybeSingle(),
-                supabaseClient.from('qat_completed_courses').select('*').eq('id', r.id).maybeSingle(),
-                supabaseClient.from('qat_quiz_attempts').select('*').eq('gid', String(r.gid)).eq('course_id', String(r.course_id)).order('id', { ascending: false })
+                supabaseClient.from('qat_completed_courses').select('id, gid, course_id, quiz_breakdown, answers').eq('id', r.id).maybeSingle(),
+                supabaseClient.from('qat_quiz_attempts').select('id, gid, course_id, quiz_breakdown, answers').eq('gid', String(r.gid)).eq('course_id', String(r.course_id)).order('id', { ascending: false })
             ]);
 
             const freshCc = ccRes.data || r;
@@ -855,7 +860,7 @@
         renderQATPage();
     };
 </script>
-    <script src="lms-calls.js?v=1"></script>
+    <script src="lms-calls.js?v=2"></script>
     <script src="lms-lang.js?v=4"></script>
 </body>
 </html>
