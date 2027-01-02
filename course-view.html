@@ -58,6 +58,16 @@
     const isPrivileged = () => currentUserRole === 'super_admin' || currentUserRole === 'admin';
     const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
+    function extractCoursePdfStoragePath(url) {
+        if (!url) return '';
+        const marker = '/storage/v1/object/public/course-pdfs/';
+        const str = String(url);
+        const idx = str.indexOf(marker);
+        if (idx === -1) return '';
+        const raw = str.slice(idx + marker.length).split('?')[0];
+        try { return decodeURIComponent(raw); } catch (_) { return raw; }
+    }
+
     function checkUserLoginStatus() {
         LMS.guard(['super_admin', 'admin', 'qat']);
         const s = LMS.getSession();
@@ -106,7 +116,10 @@
 
         let data = [];
         try {
-            const res = await supabaseClient.from('courses').select('*').order('id', { ascending: true });
+            const res = await supabaseClient
+                .from('courses')
+                .select('id, name, lesson, format, department, created_by, drive_file_id, pdf_file, final_quizzes')
+                .order('id', { ascending: true });
             if (!res.error && res.data) data = res.data;
         } catch (err) {
             console.warn('Fetch notice:', err.message);
@@ -117,8 +130,11 @@
             try {
                 const parsed = JSON.parse(localStorage.getItem('gss_enrolled_courses_' + qatGid) || '[]');
                 if (Array.isArray(parsed)) enrolledList = parsed;
-            } catch (e) {}
+            } catch (e) {
+                enrolledList = [];
+            }
             let completedList = [];
+            let registeredViaCourse = '';
             qatStatusMap = new Map();
             try {
                 const [doneRes, qatRes] = await Promise.all([
@@ -129,12 +145,15 @@
                     completedList = doneRes.data.map(d => String(d.course_id));
                     doneRes.data.forEach(d => qatStatusMap.set(String(d.course_id), d));
                 }
-                if (qatRes?.data?.registered_via_course) {
-                    const regCourse = String(qatRes.data.registered_via_course);
-                    if (!enrolledList.map(String).includes(regCourse)) enrolledList.push(regCourse);
+                if (qatRes.data?.registered_via_course) {
+                    registeredViaCourse = String(qatRes.data.registered_via_course);
                 }
             } catch (e) {}
-            const permittedIds = new Set([...enrolledList.map(String), ...completedList.map(String)]);
+            const permittedIds = new Set([
+                ...enrolledList.map(String),
+                ...completedList.map(String),
+                ...(registeredViaCourse ? [registeredViaCourse] : [])
+            ]);
             courses = data.filter(c => permittedIds.has(String(c.id)));
         } else if (currentUserRole === 'admin') {
             courses = data.filter(c => String(c.created_by || '').trim().toLowerCase() === String(adminGid).trim().toLowerCase());
@@ -263,6 +282,24 @@
 
           if (driveId && window.LMS && typeof LMS.deleteVideo === 'function') {
               try { await LMS.deleteVideo(driveId); } catch (e) { console.warn('Drive video delete skipped/failed:', e.message); }
+          }
+
+          const storagePaths = new Set();
+          const pdfPath = extractCoursePdfStoragePath(courseObj?.pdf_file || courseObj?.pdf_url);
+          if (pdfPath) storagePaths.add(pdfPath);
+          if (Array.isArray(courseObj?.final_quizzes)) {
+              courseObj.final_quizzes.forEach(q => {
+                  const imgPath = extractCoursePdfStoragePath(q?.image_url);
+                  if (imgPath) storagePaths.add(imgPath);
+              });
+          }
+          if (storagePaths.size > 0) {
+              try {
+                  const { error: rmErr } = await supabaseClient.storage.from('course-pdfs').remove([...storagePaths]);
+                  if (rmErr) console.warn('Storage cleanup skipped/failed:', rmErr.message);
+              } catch (e) {
+                  console.warn('Storage cleanup error:', e?.message || e);
+              }
           }
 
           alert('Course deleted successfully!');
