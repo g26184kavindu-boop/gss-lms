@@ -7,8 +7,8 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-    <script src="lms-core.js"></script>
-    <script src="lms-auth.js"></script>
+    <script src="lms-core.js?v=2"></script>
+    <script src="lms-auth.js?v=2"></script>
     <script>LMS.guard(['super_admin']);</script>
     <style>
         .custom-scroll::-webkit-scrollbar { width: 5px; }
@@ -297,9 +297,9 @@
         try {
             const [cRes, qRes, aRes, saRes, ccRes, logsRes, attRes, deptRes, prRes] = await Promise.all([
                 supabaseClient.from('courses').select('*'),
-                supabaseClient.from('qats').select('*'),
-                supabaseClient.from('admins').select('*'),
-                supabaseClient.from('super_admin').select('*'),
+                supabaseClient.from('qats').select('qat_g_id, user_name, name, email, contact, department, status, join_date, registered_via_admin, registered_via_course, profile_visibility, nic, dob, ol_a, ol_b, ol_c, ol_s, ol_f, al_details, higher_studies'),
+                supabaseClient.from('admins').select('admin_g_id, user_name, admin_name, email, contact, department, status, company_join_date, profile_visibility, nic, dob, ol_a, ol_b, ol_c, ol_s, ol_f, al_details, higher_studies'),
+                supabaseClient.from('super_admin').select('super_admin_g_id, user_name, super_admin_name, biz_mail, contact, department, status, profile_visibility, nic, dob, ol_a, ol_b, ol_c, ol_s, ol_f, al_details, higher_studies'),
                 supabaseClient.from('qat_completed_courses').select('*'),
                 supabaseClient.from('retake_audit_logs').select('*'),
                 supabaseClient.from('qat_quiz_attempts').select('*'),
@@ -345,6 +345,7 @@
                 const copy = { ...row };
                 delete copy.password;
                 delete copy.confirm_password;
+                delete copy.password_hash;
                 return copy;
             });
 
@@ -470,7 +471,7 @@
     }
 }
 </script>
-    <script src="lms-calls.js?v=1"></script>
+    <script src="lms-calls.js?v=2"></script>
     <script src="lms-lang.js?v=4"></script>
 </body>
 </html>
