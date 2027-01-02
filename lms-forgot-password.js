@@ -346,8 +346,14 @@
                 department: String(row.department || ''),
               };
               state.busy = false;
-              state.step = isGeneralAdmin(m.role, row.department) ? 'ga_code' : 'reset';
-              render();
+              if (isGeneralAdmin(m.role, row.department)) {
+                state.step = 'ga_code';
+                render();
+              } else {
+                state.tab = 'help';
+                state.step = 'verify';
+                setErr('ආරක්ෂාව සඳහා "Request Admin Help" tab එකෙන් ඔබගේ Trainer / Department Head / General Admin වෙත Password Reset ඉල්ලීමක් යවන්න.');
+              }
             }).catch(function (err) {
               state.busy = false;
               setErr(err.message || 'Unable to verify account right now.');
