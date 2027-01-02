@@ -458,7 +458,7 @@
   const round2 = n => Math.round(n * 100) / 100;
   window.LMS = {
     config: { driveApiKey: '' },
-    getSession, hasRole, atLeast, guard, logout, startPresence, stopPresence, kick, renderSidebar, t, getLang, esc, round2,
+    getSession, getSessionToken, hasRole, atLeast, guard, logout, startPresence, stopPresence, kick, renderSidebar, t, getLang, esc, round2,
     postgrestVal, purgeOrphanedDataForFreshAccount, cleanupAccountResidue, parseAnswerMap, parseBreakdown, resolveOptionKey,
     openMobileDrawer, closeMobileDrawer, toggleMobileDrawer,
     HOME, LEVEL,
