@@ -6,8 +6,8 @@
     <title>Department Head &amp; Trainer Details - GSS LMS</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="lms-core.js"></script>
-    <script src="lms-auth.js"></script>
+    <script src="lms-core.js?v=2"></script>
+    <script src="lms-auth.js?v=2"></script>
     <script>LMS.guard(['super_admin']);</script>
     <style>
         .custom-scroll::-webkit-scrollbar { width: 5px; }
@@ -378,11 +378,16 @@
             const toggleLabel = isInactive ? 'Activate' : 'Disable';
             const toggleColor = isInactive ? 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100' : 'text-amber-700 bg-amber-50 hover:bg-amber-100';
 
-            const isPrivate = String(member.profile_visibility || '').toLowerCase() === 'private';
+            const vis = String(member.profile_visibility || 'public').toLowerCase();
+            const isPrivate = vis === 'private';
+            const isAdminsOnly = vis === 'admins-only';
             const hideContact = isPrivate && !isGeneralSuperAdmin;
+            const visBadge = isPrivate
+                ? ' <span class="ml-1 px-1.5 py-0.5 text-[10px] font-semibold bg-stone-100 text-stone-500 rounded">Private</span>'
+                : (isAdminsOnly ? ' <span class="ml-1 px-1.5 py-0.5 text-[10px] font-semibold bg-amber-50 text-amber-700 rounded">Admins Only</span>' : '');
             const emailCell = hideContact
                 ? `<span class="italic text-stone-400">Hidden (Private)</span>`
-                : `${esc(member.email)}${isPrivate ? ' <span class="ml-1 px-1.5 py-0.5 text-[10px] font-semibold bg-stone-100 text-stone-500 rounded">Private</span>' : ''}`;
+                : `${esc(member.email)}${visBadge}`;
             const contactCell = hideContact
                 ? `<span class="italic text-stone-400">Hidden (Private)</span>`
                 : esc(member.contact);
@@ -671,7 +676,7 @@
         updateDashboard();
     });
 </script>
-    <script src="lms-calls.js?v=1"></script>
+    <script src="lms-calls.js?v=2"></script>
     <script src="lms-lang.js?v=4"></script>
 </body>
 </html>
