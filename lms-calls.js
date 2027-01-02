@@ -1,9 +1,9 @@
 /* =========================================================
-   GSS LMS — Real-Time Audio & Video Calling (Standalone JS)
-   WebRTC + Supabase Realtime Broadcast Signaling
-   Works on: super-admin-dashboard, admin-dashboard, qat-dashboard,
-             and course pages.
-   QAT users ONLY receive calls (no call launcher / buttons).
+   GSS LMS — Google Meet-Style Group Audio & Video Calls (v3)
+   Host Controls • Group Mesh WebRTC • Screen Share • Chat
+   Raise Hand • Emoji Reactions • Waiting Room • Pin Tile
+   Active Speaker Glow • Meeting Code / Link (?meet=CODE)
+   QAT users receive calls / join via invite or ?meet=CODE.
    ========================================================= */
 (function () {
   if (window.__GSS_CALLS_LOADED__) return;
@@ -11,6 +11,7 @@
 
   var SUPABASE_URL = 'https://vdglyvehezapesbrovqp.supabase.co';
   var SUPABASE_ANON_KEY = 'sb_publishable_t0AeLmN1tQkQLaH5s968eA_KSeFdTGl';
+  var MAX_MESH_PEERS = 8;
   var DEFAULT_STUN_SERVERS = [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
@@ -18,26 +19,15 @@
     { urls: 'stun:stun.cloudflare.com:3478' },
   ];
   function getIceConfig() {
-    var customTurn = Array.isArray(window.GSS_TURN_SERVERS) ? window.GSS_TURN_SERVERS : [];
-    return {
-      iceServers: DEFAULT_STUN_SERVERS.concat(customTurn),
-    };
+    var turn = Array.isArray(window.GSS_TURN_SERVERS) ? window.GSS_TURN_SERVERS : [];
+    return { iceServers: DEFAULT_STUN_SERVERS.concat(turn) };
   }
 
   /* ---------- Session Helpers ---------- */
-  function readJson(key) {
-    try {
-      var raw = localStorage.getItem(key);
-      return raw ? JSON.parse(raw) : null;
-    } catch (e) {
-      return null;
-    }
+  function readJson(k) {
+    try { var r = localStorage.getItem(k); return r ? JSON.parse(r) : null; } catch (e) { return null; }
   }
-
-  function normGid(v) {
-    return String(v || '').trim().toLowerCase();
-  }
-
+  function normGid(v) { return String(v || '').trim().toLowerCase(); }
   function getSession() {
     var sa = readJson('currentSuperAdmin');
     if (sa && sa.user_name && sa.bootstrap !== true) {
@@ -77,70 +67,78 @@
 
   var myGidNorm = normGid(session.gid);
   var canInitiate = session.role === 'super_admin' || session.role === 'admin';
-  var isGeneralAdmin =
-    session.role === 'super_admin' &&
-    ['general', 'all'].indexOf(session.department.toLowerCase()) !== -1;
+  var isGeneralAdmin = session.role === 'super_admin' && ['general', 'all'].indexOf(session.department.toLowerCase()) !== -1;
 
   function roleLabel(role, dept) {
     if (role === 'super_admin') {
       var d = String(dept || '').trim();
-      if (!d || d.toLowerCase() === 'general' || d.toLowerCase() === 'all') {
-        return 'General Admin';
-      }
-      return d + ' Head';
+      return (!d || d.toLowerCase() === 'general' || d.toLowerCase() === 'all') ? 'General Admin' : d + ' Head';
     }
-    if (role === 'admin') return 'Trainer';
-    return 'QAT';
+    return role === 'admin' ? 'Trainer' : 'QAT';
   }
-
   function initials(name) {
-    var parts = String(name || 'U').trim().split(/\s+/).filter(Boolean);
-    if (!parts.length) return 'U';
-    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+    var p = String(name || 'U').trim().split(/\s+/).filter(Boolean);
+    if (!p.length) return 'U';
+    return p.length === 1 ? p[0].slice(0, 2).toUpperCase() : (p[0][0] + p[p.length - 1][0]).toUpperCase();
   }
-
-  function esc(str) {
-    return String(str || '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
-
-  function genCallId() {
-    if (window.crypto && typeof window.crypto.randomUUID === 'function') {
-      return window.crypto.randomUUID();
-    }
-    return 'call_' + Date.now() + '_' + Math.random().toString(36).slice(2, 10);
+  function genId(prefix) {
+    if (window.crypto && typeof window.crypto.randomUUID === 'function') return (prefix || '') + window.crypto.randomUUID();
+    return (prefix || 'id_') + Date.now() + '_' + Math.random().toString(36).slice(2, 10);
   }
-
+  function genMeetCode() {
+    var chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+    var seg = function (n) {
+      var out = '';
+      var arr = window.crypto && window.crypto.getRandomValues ? window.crypto.getRandomValues(new Uint8Array(n)) : null;
+      for (var i = 0; i < n; i++) out += chars[(arr ? arr[i] : Math.floor(Math.random() * 256)) % chars.length];
+      return out;
+    };
+    return 'gss-' + seg(4) + '-' + seg(3);
+  }
+  function sanitizeCode(raw) {
+    var s = String(raw || '').trim();
+    var m = s.match(/[?&]meet=([a-zA-Z0-9-]+)/);
+    if (m) s = m[1];
+    return s.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 48);
+  }
   function fmtDur(sec) {
-    var m = Math.floor(sec / 60);
+    var h = Math.floor(sec / 3600);
+    var m = Math.floor((sec % 3600) / 60);
     var s = sec % 60;
-    return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+    return (h > 0 ? String(h).padStart(2, '0') + ':' : '') + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+  }
+  function fmtTime(ts) {
+    try { return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; }
+  }
+  function copyText(txt, okMsg) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(function () { toast(okMsg || 'Copied!'); }).catch(function () { fallbackCopy(txt, okMsg); });
+    } else {
+      fallbackCopy(txt, okMsg);
+    }
+  }
+  function fallbackCopy(txt, okMsg) {
+    var ta = document.createElement('textarea');
+    ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); toast(okMsg || 'Copied!'); } catch (e) { toast('Copy failed.', true); }
+    ta.remove();
   }
 
   /* ---------- Supabase Client Resolver ---------- */
   function getOrLoadSupabase(cb) {
-    if (window.LMS && window.LMS.db && typeof window.LMS.db.channel === 'function') {
-      return cb(window.LMS.db);
-    }
-    if (window.supabaseClient && typeof window.supabaseClient.channel === 'function') {
-      return cb(window.supabaseClient);
-    }
-    if (window._supabase && typeof window._supabase.channel === 'function') {
-      return cb(window._supabase);
-    }
-    if (window.db && typeof window.db.channel === 'function') {
-      return cb(window.db);
-    }
+    if (window.LMS && window.LMS.db && typeof window.LMS.db.channel === 'function') return cb(window.LMS.db);
+    if (window.supabaseClient && typeof window.supabaseClient.channel === 'function') return cb(window.supabaseClient);
+    if (window._supabase && typeof window._supabase.channel === 'function') return cb(window._supabase);
+    if (window.db && typeof window.db.channel === 'function') return cb(window.db);
     if (window.supabase && typeof window.supabase.createClient === 'function') {
       window.__gssCallSb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
       return cb(window.__gssCallSb);
-    }
-    if (window.supabase && typeof window.supabase.channel === 'function') {
-      return cb(window.supabase);
     }
     var script = document.createElement('script');
     script.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
@@ -153,10 +151,8 @@
     document.head.appendChild(script);
   }
 
-  /* ---------- Ringtone Synthesizer ---------- */
-  var ringCtx = null;
-  var ringTimer = null;
-
+  /* ---------- Audio Tones ---------- */
+  var ringCtx = null, ringTimer = null;
   function ensureRingCtx() {
     try {
       var AC = window.AudioContext || window.webkitAudioContext;
@@ -164,1069 +160,705 @@
       if (!ringCtx || ringCtx.state === 'closed') ringCtx = new AC();
       if (ringCtx.state === 'suspended') ringCtx.resume().catch(function () {});
       return ringCtx;
-    } catch (e) {
-      return null;
-    }
+    } catch (e) { return null; }
   }
-
   function playTone(freq, ms, vol, delayMs) {
-    var ctx = ensureRingCtx();
-    if (!ctx) return;
+    var ctx = ensureRingCtx(); if (!ctx) return;
     try {
-      var osc = ctx.createOscillator();
-      var gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.value = freq;
-      var t0 = ctx.currentTime + (delayMs || 0) / 1000;
-      var t1 = t0 + ms / 1000;
-      gain.gain.setValueAtTime(0.0001, t0);
-      gain.gain.exponentialRampToValueAtTime(vol || 0.05, t0 + 0.025);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t1);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(t0);
-      osc.stop(t1 + 0.02);
+      var o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sine'; o.frequency.value = freq;
+      var t0 = ctx.currentTime + (delayMs || 0) / 1000, t1 = t0 + ms / 1000;
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(vol || 0.045, t0 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t1);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(t0); o.stop(t1 + 0.02);
     } catch (e) {}
   }
-
-  function stopRing() {
-    if (ringTimer) {
-      clearInterval(ringTimer);
-      ringTimer = null;
-    }
-  }
-
+  function stopRing() { if (ringTimer) { clearInterval(ringTimer); ringTimer = null; } }
   function startIncomingRing() {
     stopRing();
     var r = function () {
-      playTone(587.33, 220, 0.065, 0);
-      playTone(880, 320, 0.065, 200);
-      playTone(587.33, 220, 0.055, 650);
-      playTone(880, 320, 0.055, 850);
+      playTone(587.33, 200, 0.06, 0); playTone(880, 290, 0.06, 180);
+      playTone(587.33, 200, 0.05, 640); playTone(880, 290, 0.05, 820);
     };
-    r();
-    ringTimer = setInterval(r, 2400);
+    r(); ringTimer = setInterval(r, 2400);
   }
-
   function startOutgoingRing() {
     stopRing();
-    var b = function () {
-      playTone(440, 480, 0.032, 0);
-      playTone(480, 480, 0.025, 0);
-    };
-    b();
-    ringTimer = setInterval(b, 2800);
+    var b = function () { playTone(440, 420, 0.028, 0); playTone(480, 420, 0.022, 0); };
+    b(); ringTimer = setInterval(b, 2800);
   }
-
-  function playChime(connected) {
+  function playChime(ok) {
     stopRing();
-    if (connected) {
-      playTone(523.25, 110, 0.045, 0);
-      playTone(659.25, 160, 0.045, 90);
-    } else {
-      playTone(440, 120, 0.04, 0);
-      playTone(329.63, 190, 0.04, 100);
-    }
+    if (ok) { playTone(523.25, 100, 0.04, 0); playTone(659.25, 150, 0.04, 80); }
+    else { playTone(440, 110, 0.035, 0); playTone(329.63, 180, 0.035, 90); }
   }
+  function playPing() { playTone(784, 90, 0.03, 0); }
 
-  /* ---------- Styles ---------- */
+  /* ---------- Styles (Google Meet Dark Glass UI) ---------- */
   function injectStyles() {
     if (document.getElementById('gss-calls-style')) return;
     var css = [
-      '#gss-call-toast{position:fixed;top:18px;right:18px;z-index:2147483645;display:flex;flex-direction:column;gap:8px;pointer-events:none;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}',
-      '.gss-ct-item{background:rgba(15,23,42,.92);color:#f8fafc;border:1px solid rgba(255,255,255,.18);backdrop-filter:blur(14px);padding:11px 16px;border-radius:14px;font-size:13px;font-weight:600;box-shadow:0 12px 32px rgba(0,0,0,.4);max-width:340px}',
-      '.gss-ct-err{border-color:rgba(244,63,94,.55);background:rgba(136,19,55,.92)}',
-      '#gss-call-fab{position:fixed;bottom:22px;right:22px;z-index:2147483640;display:inline-flex;align-items:center;gap:8px;padding:12px 18px;border-radius:999px;border:1px solid rgba(255,255,255,.28);background:linear-gradient(135deg,#47b5b2,#153a63);color:#fff;font:600 13px system-ui,-apple-system,sans-serif;cursor:pointer;box-shadow:0 12px 28px rgba(0,0,0,.38);transition:transform .15s}',
+      '#gss-call-toast{position:fixed;top:16px;right:16px;z-index:2147483647;display:flex;flex-direction:column;gap:8px;pointer-events:none;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}',
+      '.gss-ct-item{background:rgba(15,23,42,.94);color:#f8fafc;border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(14px);padding:10px 15px;border-radius:12px;font-size:12.5px;font-weight:600;box-shadow:0 12px 30px rgba(0,0,0,.45);max-width:340px}',
+      '.gss-ct-err{border-color:rgba(244,63,94,.6);background:rgba(127,29,29,.94)}',
+      '#gss-call-fab{position:fixed;bottom:20px;right:20px;z-index:2147483640;display:inline-flex;align-items:center;gap:8px;padding:11px 17px;border-radius:999px;border:1px solid rgba(255,255,255,.26);background:linear-gradient(135deg,#0f766e,#1e3a8a);color:#fff;font:600 13px system-ui,-apple-system,sans-serif;cursor:pointer;box-shadow:0 12px 28px rgba(0,0,0,.4);transition:transform .15s}',
       '#gss-call-fab:hover{transform:translateY(-2px)}',
       '#gss-call-badge{background:#10b981;color:#fff;font-size:11px;font-weight:700;padding:2px 7px;border-radius:999px;min-width:20px;text-align:center}',
-      '#gss-call-drawer{position:fixed;bottom:78px;right:22px;z-index:2147483640;width:360px;max-width:calc(100vw - 28px);max-height:460px;display:none;flex-direction:column;border-radius:22px;background:rgba(12,18,28,.9);backdrop-filter:blur(20px);border:1px solid rgba(255,255,255,.2);color:#fff;box-shadow:0 24px 60px rgba(0,0,0,.55);overflow:hidden;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}',
+      '#gss-call-drawer{position:fixed;bottom:74px;right:20px;z-index:2147483640;width:380px;max-width:calc(100vw - 24px);max-height:540px;display:none;flex-direction:column;border-radius:20px;background:rgba(15,20,30,.94);backdrop-filter:blur(22px);border:1px solid rgba(255,255,255,.18);color:#fff;box-shadow:0 24px 60px rgba(0,0,0,.6);overflow:hidden;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}',
       '#gss-call-drawer.open{display:flex}',
-      '.gss-cd-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid rgba(255,255,255,.12)}',
+      '.gss-cd-head{display:flex;align-items:center;justify-content:space-between;padding:13px 16px;border-bottom:1px solid rgba(255,255,255,.1)}',
       '.gss-cd-head h4{margin:0;font-size:14px;font-weight:700;display:flex;align-items:center;gap:8px}',
-      '.gss-cd-dot{width:8px;height:8px;border-radius:50%;background:#10b981;display:inline-block;box-shadow:0 0 0 4px rgba(16,185,129,.2)}',
-      '.gss-cd-close{background:rgba(255,255,255,.12);border:none;color:#fff;width:28px;height:28px;border-radius:8px;cursor:pointer;font-size:16px}',
-      '.gss-cd-body{padding:10px 12px;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:8px}',
-      '.gss-cd-empty{text-align:center;color:rgba(255,255,255,.6);font-size:12px;padding:24px 12px}',
-      '.gss-cd-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1)}',
+      '.gss-cd-dot{width:8px;height:8px;border-radius:50%;background:#10b981;box-shadow:0 0 0 4px rgba(16,185,129,.2)}',
+      '.gss-cd-close{background:rgba(255,255,255,.1);border:none;color:#fff;width:28px;height:28px;border-radius:8px;cursor:pointer;font-size:16px}',
+      '.gss-cd-quick{padding:10px 12px;border-bottom:1px solid rgba(255,255,255,.08);display:flex;flex-direction:column;gap:8px}',
+      '.gss-cd-qrow{display:flex;gap:6px}',
+      '.gss-cd-input{flex:1;min-width:0;padding:8px 10px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.07);color:#fff;font-size:12px;outline:none}',
+      '.gss-cd-input::placeholder{color:rgba(255,255,255,.45)}',
+      '.gss-cd-qbtn{border:none;border-radius:10px;padding:8px 11px;font-size:11.5px;font-weight:700;cursor:pointer;color:#fff;white-space:nowrap}',
+      '.gss-cd-qbtn-new{background:linear-gradient(135deg,#0d9488,#2563eb);flex:1}',
+      '.gss-cd-qbtn-aud{background:#059669;flex:1}',
+      '.gss-cd-qbtn-join{background:rgba(255,255,255,.16)}',
+      '.gss-cd-body{padding:10px 12px;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:7px;max-height:290px}',
+      '.gss-cd-empty{text-align:center;color:rgba(255,255,255,.55);font-size:12px;padding:22px 10px}',
+      '.gss-cd-row{display:flex;align-items:center;gap:9px;padding:9px 10px;border-radius:13px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.09)}',
+      '.gss-cd-chk{width:15px;height:15px;accent-color:#10b981;cursor:pointer;flex-shrink:0}',
       '.gss-cd-meta{min-width:0;flex:1}',
-      '.gss-cd-name{font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
-      '.gss-cd-sub{font-size:11px;color:rgba(255,255,255,.7);margin-top:2px}',
-      '.gss-cd-btns{display:flex;gap:6px;flex-shrink:0}',
-      '.gss-cbtn{border:none;border-radius:10px;padding:7px 10px;font-size:12px;font-weight:700;cursor:pointer;color:#fff;transition:opacity .15s}',
-      '.gss-cbtn:hover{opacity:.9}',
+      '.gss-cd-name{font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+      '.gss-cd-sub{font-size:10.5px;color:rgba(255,255,255,.65);margin-top:1px}',
+      '.gss-cd-btns{display:flex;gap:5px;flex-shrink:0}',
+      '.gss-cbtn{border:none;border-radius:9px;padding:6px 8px;font-size:12px;font-weight:700;cursor:pointer;color:#fff}',
       '.gss-cbtn-audio{background:#059669}',
       '.gss-cbtn-video{background:#2563eb}',
-      '#gss-call-overlay{position:fixed;inset:0;z-index:2147483644;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.68);backdrop-filter:blur(8px);padding:16px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}',
-      '#gss-call-overlay.open{display:flex}',
-      '#gss-call-overlay.audio-mode{background:transparent;backdrop-filter:none;pointer-events:none;align-items:flex-end;justify-content:flex-end}',
-      '.gss-card{pointer-events:auto;background:rgba(12,18,28,.92);border:1px solid rgba(255,255,255,.22);border-radius:26px;padding:28px;color:#fff;width:350px;max-width:100%;text-align:center;box-shadow:0 28px 70px rgba(0,0,0,.6)}',
-      '.gss-avatar{width:84px;height:84px;border-radius:50%;margin:14px auto;background:linear-gradient(135deg,#47b5b2,#153a63);border:2px solid rgba(255,255,255,.32);display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:800}',
-      '.gss-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;background:rgba(71,181,178,.2);border:1px solid rgba(71,181,178,.45);color:#99f6e4;font-size:11px;font-weight:700}',
-      '.gss-name{font-size:20px;font-weight:800;margin:6px 0 4px}',
-      '.gss-sub{font-size:12px;color:rgba(255,255,255,.72);margin:0}',
-      '.gss-timer{display:inline-block;margin-top:10px;padding:4px 12px;border-radius:999px;background:rgba(255,255,255,.1);color:#6ee7b7;font:700 12px ui-monospace,SFMono-Regular,monospace}',
-      '.gss-actions{display:flex;justify-content:center;gap:18px;margin-top:22px}',
-      '.gss-round{width:54px;height:54px;border-radius:50%;border:none;color:#fff;font-size:20px;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 10px 24px rgba(0,0,0,.35)}',
-      '.gss-round-sm{width:46px;height:46px;font-size:17px}',
-      '.gss-btn-accept{background:#059669}',
-      '.gss-btn-end{background:#e11d48}',
-      '.gss-btn-ctrl{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.2)}',
-      '.gss-btn-ctrl.off{background:#e11d48;border-color:#e11d48}',
-      '.gss-video-wrap{pointer-events:auto;position:relative;width:100%;max-width:900px;height:min(82vh,620px);border-radius:26px;overflow:hidden;background:#020617;border:1px solid rgba(255,255,255,.22);box-shadow:0 28px 80px rgba(0,0,0,.65)}',
-      '#gss-remote-video{width:100%;height:100%;object-fit:cover;filter:none !important;backdrop-filter:none !important}',
-      '#gss-local-video{position:absolute;right:16px;bottom:88px;width:168px;aspect-ratio:16/9;border-radius:14px;object-fit:cover;transform:scaleX(-1);border:2px solid rgba(255,255,255,.32);background:#0f172a;filter:none !important;backdrop-filter:none !important}',
-      '.gss-vtop{position:absolute;top:0;left:0;right:0;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;background:linear-gradient(to bottom,rgba(0,0,0,.78),transparent);color:#fff}',
-      '.gss-vbot{position:absolute;bottom:0;left:0;right:0;padding:16px;display:flex;justify-content:center;gap:14px;background:linear-gradient(to top,rgba(0,0,0,.84),transparent)}',
-      '.gss-vfallback{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;pointer-events:none}',
-      '@media(max-width:600px){#gss-local-video{width:120px;bottom:86px;right:12px}}',
+      '.gss-cd-foot{display:flex;gap:6px;padding:10px 12px;border-top:1px solid rgba(255,255,255,.1);background:rgba(0,0,0,.22)}',
+      /* Fullscreen Meet Shell */
+      '#gss-meet{position:fixed;inset:0;z-index:2147483644;display:none;flex-direction:column;background:#111317;color:#f1f5f9;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}',
+      '#gss-meet.open{display:flex}',
+      '#gss-meet.ring-mode{background:rgba(5,8,15,.72);backdrop-filter:blur(10px);align-items:center;justify-content:center;padding:16px}',
+      '#gss-meet.mini-mode{inset:auto 18px 18px auto;width:340px;max-width:calc(100vw - 24px);height:auto;border-radius:18px;border:1px solid rgba(255,255,255,.2);box-shadow:0 20px 55px rgba(0,0,0,.65);overflow:hidden}',
+      '.gss-ring-card{background:rgba(17,24,39,.96);border:1px solid rgba(255,255,255,.18);border-radius:24px;padding:28px;width:360px;max-width:100%;text-align:center;box-shadow:0 28px 70px rgba(0,0,0,.65)}',
+      '.gss-avatar-lg{width:84px;height:84px;border-radius:50%;margin:14px auto;background:linear-gradient(135deg,#0d9488,#1d4ed8);border:2px solid rgba(255,255,255,.28);display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:800;color:#fff}',
+      '.gss-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;background:rgba(45,212,191,.16);border:1px solid rgba(45,212,191,.42);color:#99f6e4;font-size:11px;font-weight:700}',
+      '.gss-host-badge{display:inline-flex;align-items:center;gap:3px;padding:2px 7px;border-radius:999px;background:rgba(245,158,11,.22);border:1px solid rgba(245,158,11,.5);color:#fcd34d;font-size:10px;font-weight:700}',
+      '.gss-meet-top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 16px;background:#181b21;border-bottom:1px solid rgba(255,255,255,.08);flex-shrink:0}',
+      '.gss-meet-title{display:flex;align-items:center;gap:10px;min-width:0;flex-wrap:wrap}',
+      '.gss-meet-code{font:600 12px ui-monospace,SFMono-Regular,monospace;padding:4px 9px;border-radius:8px;background:rgba(255,255,255,.08);color:#e2e8f0;cursor:pointer;border:1px solid rgba(255,255,255,.1)}',
+      '.gss-meet-timer{font:700 12px ui-monospace,SFMono-Regular,monospace;color:#6ee7b7}',
+      '.gss-meet-top-r{display:flex;align-items:center;gap:6px}',
+      '.gss-mini-btn{border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.08);color:#fff;border-radius:9px;padding:6px 10px;font-size:11.5px;font-weight:600;cursor:pointer}',
+      /* Stage + Side panel */
+      '.gss-meet-main{flex:1;min-height:0;display:flex;position:relative;overflow:hidden}',
+      '.gss-stage{flex:1;min-width:0;padding:12px;display:grid;gap:10px;align-content:center;justify-content:center;overflow:hidden;position:relative}',
+      '.gss-stage.n1{grid-template-columns:1fr}',
+      '.gss-stage.n2{grid-template-columns:repeat(2,minmax(0,1fr))}',
+      '.gss-stage.n3,.gss-stage.n4{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr))}',
+      '.gss-stage.n5,.gss-stage.n6{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr))}',
+      '.gss-stage.n7,.gss-stage.n8,.gss-stage.n9{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr))}',
+      '.gss-stage.pinned{grid-template-columns:3fr 1fr;grid-template-rows:1fr}',
+      '.gss-pin-sub{display:flex;flex-direction:column;gap:8px;overflow-y:auto;min-height:0}',
+      '.gss-tile{position:relative;width:100%;height:100%;min-height:130px;border-radius:16px;overflow:hidden;background:#1e232d;border:2px solid rgba(255,255,255,.08);display:flex;align-items:center;justify-content:center;transition:border-color .15s,box-shadow .15s}',
+      '.gss-tile.speaking{border-color:#10b981;box-shadow:0 0 0 2px rgba(16,185,129,.28)}',
+      '.gss-tile video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:none !important;backdrop-filter:none !important}',
+      '.gss-tile video.screen{object-fit:contain;background:#090b10}',
+      '.gss-tile video.mirror{transform:scaleX(-1)}',
+      '.gss-tile-fb{display:flex;flex-direction:column;align-items:center;gap:8px;z-index:1}',
+      '.gss-tile-av{width:68px;height:68px;border-radius:50%;background:linear-gradient(135deg,#0d9488,#1e40af);display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:800;color:#fff;border:2px solid rgba(255,255,255,.2)}',
+      '.gss-tile-label{position:absolute;left:10px;bottom:10px;z-index:2;display:flex;align-items:center;gap:6px;padding:4px 9px;border-radius:9px;background:rgba(0,0,0,.62);backdrop-filter:blur(6px);font-size:11.5px;font-weight:600;max-width:calc(100% - 20px)}',
+      '.gss-tile-label span.nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+      '.gss-tile-top{position:absolute;top:8px;right:8px;z-index:2;display:flex;gap:5px}',
+      '.gss-tile-icon{border:none;background:rgba(0,0,0,.58);color:#fff;border-radius:8px;padding:4px 7px;font-size:11px;cursor:pointer}',
+      '.gss-hand-pill{position:absolute;top:8px;left:8px;z-index:2;background:#f59e0b;color:#111827;font-size:11px;font-weight:800;padding:3px 8px;border-radius:999px}',
+      /* Reactions float */
+      '.gss-react-layer{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:5}',
+      '.gss-react-pop{position:absolute;bottom:16px;font-size:32px;animation:gssFloat 2.4s ease-out forwards;display:flex;flex-direction:column;align-items:center}',
+      '.gss-react-pop span{font-size:10px;background:rgba(0,0,0,.7);color:#fff;padding:1px 6px;border-radius:999px;font-weight:600}',
+      '@keyframes gssFloat{0%{transform:translateY(0) scale(.8);opacity:1}80%{opacity:1}100%{transform:translateY(-260px) scale(1.15);opacity:0}}',
+      /* Side drawer */
+      '.gss-side{width:320px;max-width:86vw;background:#1a1e26;border-left:1px solid rgba(255,255,255,.1);display:flex;flex-direction:column;flex-shrink:0}',
+      '.gss-side-head{padding:12px 14px;border-bottom:1px solid rgba(255,255,255,.1);display:flex;align-items:center;justify-content:space-between;font-weight:700;font-size:13.5px}',
+      '.gss-side-body{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px}',
+      '.gss-side-foot{padding:10px;border-top:1px solid rgba(255,255,255,.1);display:flex;gap:6px}',
+      '.gss-p-row{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:11px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.07)}',
+      '.gss-p-info{flex:1;min-width:0}',
+      '.gss-p-name{font-size:12.5px;font-weight:700;display:flex;align-items:center;gap:5px;flex-wrap:wrap}',
+      '.gss-p-sub{font-size:10.5px;color:#94a3b8}',
+      '.gss-p-acts{display:flex;gap:4px}',
+      '.gss-p-btn{border:none;border-radius:7px;padding:4px 6px;font-size:11px;cursor:pointer;background:rgba(255,255,255,.12);color:#fff}',
+      '.gss-p-btn.danger{background:rgba(225,29,72,.8)}',
+      '.gss-p-btn.ok{background:#059669}',
+      '.gss-host-sec{padding:10px;border-radius:12px;background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.25);display:flex;flex-direction:column;gap:7px;margin-bottom:6px}',
+      '.gss-toggle-row{display:flex;align-items:center;justify-content:space-between;font-size:11.5px;color:#e2e8f0;gap:8px}',
+      '.gss-msg{background:rgba(255,255,255,.07);border-radius:11px;padding:8px 10px;font-size:12px;line-height:1.4;word-break:break-word}',
+      '.gss-msg.me{background:rgba(13,148,136,.28);border:1px solid rgba(45,212,191,.3)}',
+      '.gss-msg-meta{font-size:10px;color:#94a3b8;margin-bottom:3px;display:flex;justify-content:space-between;gap:6px}',
+      /* Bottom Controls */
+      '.gss-bar{display:flex;align-items:center;justify-content:center;gap:9px;padding:12px 14px;background:#181b21;border-top:1px solid rgba(255,255,255,.08);flex-wrap:wrap;flex-shrink:0}',
+      '.gss-ctrl{height:44px;min-width:44px;padding:0 12px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:#2b313c;color:#fff;font-size:15px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:5px;position:relative;transition:background .12s}',
+      '.gss-ctrl:hover{background:#38404f}',
+      '.gss-ctrl.off{background:#dc2626;border-color:#dc2626}',
+      '.gss-ctrl.active{background:#0d9488;border-color:#14b8a6}',
+      '.gss-ctrl.end{background:#e11d48;border-color:#e11d48;padding:0 18px;font-size:13px}',
+      '.gss-ctrl-dot{position:absolute;top:-3px;right:-3px;background:#ef4444;color:#fff;font-size:10px;font-weight:800;min-width:17px;height:17px;border-radius:999px;display:flex;align-items:center;justify-content:center;padding:0 4px}',
+      '.gss-react-bar{position:absolute;bottom:76px;left:50%;transform:translateX(-50%);background:#1f2430;border:1px solid rgba(255,255,255,.16);border-radius:999px;padding:6px 10px;display:flex;gap:6px;z-index:8;box-shadow:0 14px 35px rgba(0,0,0,.5)}',
+      '.gss-react-bar button{background:none;border:none;font-size:22px;cursor:pointer;padding:4px 6px;border-radius:8px}',
+      '.gss-react-bar button:hover{background:rgba(255,255,255,.12)}',
+      '.gss-end-menu{position:absolute;bottom:76px;left:50%;transform:translateX(-50%);background:#1f2430;border:1px solid rgba(255,255,255,.18);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:8px;z-index:9;min-width:230px;box-shadow:0 18px 45px rgba(0,0,0,.6)}',
+      '.gss-end-menu button{border:none;border-radius:10px;padding:9px 12px;font-size:12.5px;font-weight:700;cursor:pointer;color:#fff}',
+      '.gss-lobby{text-align:center;padding:30px;max-width:420px;margin:auto}',
+      '@media(max-width:720px){.gss-stage.n2,.gss-stage.n3,.gss-stage.n4,.gss-stage.n5,.gss-stage.n6,.gss-stage.n7,.gss-stage.n8,.gss-stage.n9{grid-template-columns:1fr}.gss-stage.pinned{grid-template-columns:1fr}.gss-side{position:absolute;inset:0 0 0 auto;z-index:10;width:100%;max-width:340px}.gss-ctrl{height:40px;min-width:40px;padding:0 9px;font-size:14px}}',
     ].join('');
-    var s = document.createElement('style');
-    s.id = 'gss-calls-style';
-    s.textContent = css;
+    var s = document.createElement('style'); s.id = 'gss-calls-style'; s.textContent = css;
     document.head.appendChild(s);
   }
 
   function toast(msg, isErr) {
     var box = document.getElementById('gss-call-toast');
-    if (!box) {
-      box = document.createElement('div');
-      box.id = 'gss-call-toast';
-      document.body.appendChild(box);
-    }
+    if (!box) { box = document.createElement('div'); box.id = 'gss-call-toast'; document.body.appendChild(box); }
     var el = document.createElement('div');
     el.className = 'gss-ct-item' + (isErr ? ' gss-ct-err' : '');
     el.textContent = msg;
     box.appendChild(el);
-    setTimeout(function () {
-      if (el.parentNode) el.parentNode.removeChild(el);
-    }, 4200);
+    setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 4200);
   }
 
   /* ---------- Runtime State ---------- */
   var sb = null;
   var onlinePeers = [];
-  var status = 'idle'; // idle | calling | ringing | connecting | connected
-  var activeCall = null;
-  var pc = null;
-  var localStream = null;
-  var remoteStream = null;
+  var selectedGids = new Set();
+
+  var status = 'idle'; // idle | ringing | lobby | active
+  var meeting = null;  // { code, mode, hostGid, hostName, title, locked, allowUnmute, allowScreen, direction }
   var roomCh = null;
-  var iceQueue = [];
+  var localStream = null;
+  var camTrackBackup = null;
+  var isMuted = false, isCamOff = false, isScreenSharing = false, myHandRaised = false;
+  var isMini = false;
+  var pinnedGid = null; // 'self' | gidNorm | null
+  var sideTab = null;   // 'people' | 'chat' | 'invite' | null
+  var showReacts = false, showEndMenu = false;
+
+  // peerGidNorm -> { gid, name, role, department, pc, stream, muted, camOff, screenSharing, handRaised, speaking, iceQueue, iceRestarted, analyser, audioCtx, videoSender }
+  var peers = new Map();
+  var waitingList = new Map(); // gidNorm -> { gid, name, role, department }
+  var chatMsgs = [];
+  var seenMsgIds = new Set();
+  var unreadChat = 0;
   var handledInvites = new Set();
-  var isMuted = false;
-  var isCamOff = false;
-  var remoteCamOff = false;
-  var remoteMuted = false;
-  var startedAt = null;
-  var durTimer = null;
-  var ringTimeout = null;
-  var discTimer = null;
-  var iceRestarted = false;
 
-  var remoteAudioEl = null;
+  var startedAt = null, durTimer = null, ringTimeout = null, localSpkTimer = null, localAudioCtx = null, localAnalyser = null, localSpeaking = false;
+  var remoteAudioEls = new Map();
 
-  function ensureAudioEl() {
-    if (!remoteAudioEl) {
-      remoteAudioEl = document.createElement('audio');
-      remoteAudioEl.autoplay = true;
-      remoteAudioEl.playsInline = true;
-      remoteAudioEl.style.display = 'none';
-      document.body.appendChild(remoteAudioEl);
-    }
-    return remoteAudioEl;
+  function isHost() { return !!(meeting && normGid(meeting.hostGid) === myGidNorm); }
+  function myStatePayload() {
+    return {
+      gid: session.gid, name: session.name, role: session.role, department: session.department,
+      muted: isMuted, camOff: isCamOff, screenSharing: isScreenSharing, handRaised: myHandRaised,
+    };
+  }
+  function getMeetingUrl(code) {
+    try {
+      var u = new URL(window.location.href);
+      u.searchParams.set('meet', code);
+      return u.toString();
+    } catch (e) { return window.location.origin + window.location.pathname + '?meet=' + encodeURIComponent(code); }
   }
 
   function waitSub(ch, ms) {
     return new Promise(function (resolve) {
       var done = false;
-      function finish() {
-        if (done) return;
-        done = true;
-        clearTimeout(t);
-        resolve();
-      }
-      var t = setTimeout(finish, ms || 4000);
-      ch.subscribe(function (st) {
-        if (st === 'SUBSCRIBED' || st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') finish();
-      });
+      function fin() { if (done) return; done = true; clearTimeout(t); resolve(); }
+      var t = setTimeout(fin, ms || 4000);
+      ch.subscribe(function (st) { if (st === 'SUBSCRIBED' || st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') fin(); });
     });
   }
-
   function sendInbox(targetGid, event, payload) {
     var norm = normGid(targetGid);
     if (!norm || !sb) return Promise.resolve(false);
     var ch = sb.channel('lms-call-inbox:' + norm);
     return waitSub(ch, 3500)
-      .then(function () {
-        return ch.send({ type: 'broadcast', event: event, payload: payload });
-      })
-      .then(function (res) {
-        return res === 'ok';
-      })
-      .catch(function () {
-        return false;
-      })
-      .finally(function () {
-        setTimeout(function () {
-          sb.removeChannel(ch);
-        }, 500);
-      });
+      .then(function () { return ch.send({ type: 'broadcast', event: event, payload: payload }); })
+      .then(function (r) { return r === 'ok'; })
+      .catch(function () { return false; })
+      .finally(function () { setTimeout(function () { try { sb.removeChannel(ch); } catch (e) {} }, 500); });
   }
-
   function sendRoom(event, payload) {
     if (!roomCh) return;
-    roomCh.send({ type: 'broadcast', event: event, payload: payload });
+    try { roomCh.send({ type: 'broadcast', event: event, payload: payload }); } catch (e) {}
   }
 
-  function clearAllTimers() {
+  function closePeer(gidN) {
+    var p = peers.get(gidN);
+    if (!p) return;
+    if (p.discTimer) { clearTimeout(p.discTimer); p.discTimer = null; }
+    if (p.pc) { try { p.pc.onicecandidate = null; p.pc.ontrack = null; p.pc.onconnectionstatechange = null; p.pc.close(); } catch (e) {} }
+    if (p.stream) { p.stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} }); }
+    var aEl = remoteAudioEls.get(gidN);
+    if (aEl) { try { aEl.srcObject = null; aEl.remove(); } catch (e) {} remoteAudioEls.delete(gidN); }
+    if (p.audioCtx) { try { p.audioCtx.close(); } catch (e) {} }
+    peers.delete(gidN);
+    if (pinnedGid === gidN) pinnedGid = null;
+  }
+
+  function cleanupMeeting() {
+    stopRing();
     if (durTimer) { clearInterval(durTimer); durTimer = null; }
     if (ringTimeout) { clearTimeout(ringTimeout); ringTimeout = null; }
-    if (discTimer) { clearTimeout(discTimer); discTimer = null; }
+    if (localSpkTimer) { clearInterval(localSpkTimer); localSpkTimer = null; }
+    if (localAudioCtx) { try { localAudioCtx.close(); } catch (e) {} localAudioCtx = null; localAnalyser = null; }
+    Array.from(peers.keys()).forEach(closePeer);
+    if (localStream) { localStream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} }); localStream = null; }
+    if (camTrackBackup) { try { camTrackBackup.stop(); } catch (e) {} camTrackBackup = null; }
+    if (roomCh && sb) { var old = roomCh; roomCh = null; try { sb.removeChannel(old); } catch (e) {} }
+    waitingList.clear();
+    chatMsgs = []; seenMsgIds.clear(); unreadChat = 0;
+    status = 'idle'; meeting = null;
+    isMuted = false; isCamOff = false; isScreenSharing = false; myHandRaised = false;
+    isMini = false; pinnedGid = null; sideTab = null; showReacts = false; showEndMenu = false;
+    localSpeaking = false; startedAt = null;
+    renderMeet();
   }
 
-  function cleanup() {
-    clearAllTimers();
-    stopRing();
-    if (pc) {
-      try {
-        pc.onicecandidate = null;
-        pc.ontrack = null;
-        pc.onconnectionstatechange = null;
-        pc.close();
-      } catch (e) {}
-      pc = null;
-    }
-    if (localStream) {
-      localStream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
-      localStream = null;
-    }
-    if (remoteStream) {
-      remoteStream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
-      remoteStream = null;
-    }
-    if (remoteAudioEl) remoteAudioEl.srcObject = null;
-    if (roomCh && sb) {
-      var prev = roomCh;
-      roomCh = null;
-      sb.removeChannel(prev);
-    }
-    iceQueue = [];
-    status = 'idle';
-    activeCall = null;
-    isMuted = false;
-    isCamOff = false;
-    remoteCamOff = false;
-    remoteMuted = false;
-    startedAt = null;
-    iceRestarted = false;
-    renderOverlay();
+  /* ---------- Active Speaker Monitor ---------- */
+  function startLocalSpeakerMonitor(stream) {
+    if (!stream || !stream.getAudioTracks().length) return;
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (localAudioCtx) try { localAudioCtx.close(); } catch (e) {}
+      localAudioCtx = new AC();
+      var src = localAudioCtx.createMediaStreamSource(stream);
+      localAnalyser = localAudioCtx.createAnalyser();
+      localAnalyser.fftSize = 256;
+      src.connect(localAnalyser);
+      var buf = new Uint8Array(localAnalyser.frequencyBinCount);
+      if (localSpkTimer) clearInterval(localSpkTimer);
+      localSpkTimer = setInterval(function () {
+        var changed = false;
+        if (localAnalyser && !isMuted) {
+          localAnalyser.getByteFrequencyData(buf);
+          var sum = 0; for (var i = 0; i < buf.length; i++) sum += buf[i];
+          var sp = (sum / buf.length) > 18;
+          if (sp !== localSpeaking) { localSpeaking = sp; changed = true; }
+        } else if (localSpeaking) { localSpeaking = false; changed = true; }
+        peers.forEach(function (p, gidN) {
+          if (!p.analyser || p.muted) {
+            if (p.speaking) { p.speaking = false; updateTileSpeaking(gidN, false); }
+            return;
+          }
+          p.analyser.getByteFrequencyData(buf);
+          var s = 0; for (var j = 0; j < buf.length; j++) s += buf[j];
+          var spk = (s / buf.length) > 18;
+          if (spk !== p.speaking) { p.speaking = spk; updateTileSpeaking(gidN, spk); }
+        });
+        if (changed) updateTileSpeaking('self', localSpeaking);
+      }, 280);
+    } catch (e) {}
+  }
+  function attachRemoteAnalyser(p) {
+    if (!p || !p.stream || !p.stream.getAudioTracks().length || p.analyser) return;
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      p.audioCtx = new AC();
+      var src = p.audioCtx.createMediaStreamSource(p.stream);
+      p.analyser = p.audioCtx.createAnalyser();
+      p.analyser.fftSize = 256;
+      src.connect(p.analyser);
+    } catch (e) {}
+  }
+  function updateTileSpeaking(key, on) {
+    var el = document.querySelector('.gss-tile[data-key="' + key + '"]');
+    if (el) el.classList.toggle('speaking', !!on);
   }
 
-  function drainIce() {
-    if (!pc || !pc.remoteDescription) return;
-    var q = iceQueue.splice(0, iceQueue.length);
-    q.forEach(function (cand) {
-      pc.addIceCandidate(new RTCIceCandidate(cand)).catch(function () {});
-    });
-  }
-
-  function setupPc(callId, stream) {
-    if (pc) try { pc.close(); } catch (e) {}
-    iceRestarted = false;
-    pc = new RTCPeerConnection(getIceConfig());
-    stream.getTracks().forEach(function (t) { pc.addTrack(t, stream); });
-    remoteStream = new MediaStream();
-
-    pc.onicecandidate = function (e) {
-      if (!e.candidate) return;
-      sendRoom('call:ice', {
-        callId: callId,
-        fromGid: myGidNorm,
-        candidate: e.candidate.toJSON(),
+  /* ---------- WebRTC Mesh Peer Helpers ---------- */
+  function ensurePeer(info) {
+    var gidN = normGid(info.gid);
+    if (!gidN || gidN === myGidNorm) return null;
+    if (!peers.has(gidN)) {
+      peers.set(gidN, {
+        gid: info.gid, name: info.name || info.gid, role: info.role || 'qat',
+        department: info.department || 'General',
+        pc: null, stream: new MediaStream(),
+        muted: !!info.muted, camOff: info.camOff !== false,
+        screenSharing: !!info.screenSharing, handRaised: !!info.handRaised,
+        speaking: false, iceQueue: [], iceRestarted: false, discTimer: null,
+        analyser: null, audioCtx: null, videoSender: null,
       });
-    };
-
-    pc.ontrack = function (e) {
-      if (!remoteStream) remoteStream = new MediaStream();
-      if (e.streams && e.streams[0]) {
-        e.streams[0].getTracks().forEach(function (t) {
-          if (!remoteStream.getTracks().some(function (x) { return x.id === t.id; })) {
-            remoteStream.addTrack(t);
-          }
-        });
-      } else if (e.track) {
-        if (!remoteStream.getTracks().some(function (x) { return x.id === e.track.id; })) {
-          remoteStream.addTrack(e.track);
-        }
-      }
-      var aEl = ensureAudioEl();
-      aEl.srcObject = remoteStream;
-      aEl.play().catch(function () {});
-      var rv = document.getElementById('gss-remote-video');
-      if (rv) {
-        rv.srcObject = remoteStream;
-        rv.play().catch(function () {});
-      }
-      renderOverlay();
-    };
-
-    pc.onconnectionstatechange = function () {
-      if (!pc) return;
-      var st = pc.connectionState;
-      if (st === 'connected') {
-        iceRestarted = false;
-        if (discTimer) { clearTimeout(discTimer); discTimer = null; }
-        if (ringTimeout) { clearTimeout(ringTimeout); ringTimeout = null; }
-        if (status !== 'connected') {
-          playChime(true);
-          status = 'connected';
-          startedAt = Date.now();
-          if (durTimer) clearInterval(durTimer);
-          durTimer = setInterval(function () {
-            var tEl = document.getElementById('gss-call-timer');
-            if (tEl && startedAt) {
-              tEl.textContent = fmtDur(Math.floor((Date.now() - startedAt) / 1000));
-            }
-          }, 1000);
-          renderOverlay();
-        }
-      } else if (st === 'disconnected') {
-        if (!iceRestarted && typeof pc.restartIce === 'function') {
-          iceRestarted = true;
-          try { pc.restartIce(); } catch (e) {}
-        }
-        if (!discTimer) {
-          discTimer = setTimeout(function () {
-            if (pc && (pc.connectionState === 'disconnected' || pc.connectionState === 'failed')) {
-              toast('Call connection lost.', true);
-              cleanup();
-            }
-          }, 7000);
-        }
-      } else if (st === 'failed') {
-        if (!iceRestarted && typeof pc.restartIce === 'function') {
-          iceRestarted = true;
-          try { pc.restartIce(); } catch (e) {}
-          if (!discTimer) {
-            discTimer = setTimeout(function () {
-              if (pc && pc.connectionState !== 'connected') {
-                toast('ඇමතුම සම්බන්ධ කිරීමට නොහැකි විය (Network/NAT block). TURN server (window.GSS_TURN_SERVERS) අවශ්‍ය විය හැක.', true);
-                cleanup();
-              }
-            }, 7000);
-          }
-          return;
-        }
-        toast('ඇමතුම සම්බන්ධ කිරීමට නොහැකි විය (Network/NAT block). TURN server (window.GSS_TURN_SERVERS) අවශ්‍ය විය හැක.', true);
-        cleanup();
-      }
-    };
+    } else {
+      var ex = peers.get(gidN);
+      if (info.name) ex.name = info.name;
+      if (info.role) ex.role = info.role;
+      if (info.department) ex.department = info.department;
+      if (typeof info.muted === 'boolean') ex.muted = info.muted;
+      if (typeof info.camOff === 'boolean') ex.camOff = info.camOff;
+      if (typeof info.screenSharing === 'boolean') ex.screenSharing = info.screenSharing;
+      if (typeof info.handRaised === 'boolean') ex.handRaised = info.handRaised;
+    }
+    return peers.get(gidN);
   }
 
-  function joinRoom(callId, isCaller) {
-    if (roomCh && sb) {
-      var prev = roomCh;
-      roomCh = null;
-      sb.removeChannel(prev);
+  function drainPeerIce(p) {
+    if (!p || !p.pc || !p.pc.remoteDescription) return;
+    var q = p.iceQueue.splice(0, p.iceQueue.length);
+    q.forEach(function (c) { p.pc.addIceCandidate(new RTCIceCandidate(c)).catch(function () {}); });
+  }
+
+  function createPeerConnection(p) {
+    var gidN = normGid(p.gid);
+    if (p.pc) return p.pc;
+    p.iceRestarted = false;
+    var pc = new RTCPeerConnection(getIceConfig());
+    p.pc = pc;
+    if (localStream) {
+      localStream.getTracks().forEach(function (t) { var sd = pc.addTrack(t, localStream); if (t.kind === 'video') p.videoSender = sd; });
     }
-    var ch = sb.channel('lms-call-room:' + callId, {
-      config: { broadcast: { self: false } },
-    });
+    pc.onicecandidate = function (e) {
+      if (!e.candidate || !meeting) return;
+      sendRoom('rtc:ice', { code: meeting.code, fromGid: myGidNorm, toGid: gidN, candidate: e.candidate.toJSON() });
+    };
+    pc.ontrack = function (e) {
+      if (!p.stream) p.stream = new MediaStream();
+      var tracks = (e.streams && e.streams[0]) ? e.streams[0].getTracks() : (e.track ? [e.track] : []);
+      tracks.forEach(function (t) {
+        if (!p.stream.getTracks().some(function (x) { return x.id === t.id; })) p.stream.addTrack(t);
+      });
+      var aEl = remoteAudioEls.get(gidN);
+      if (!aEl) {
+        aEl = document.createElement('audio'); aEl.autoplay = true; aEl.playsInline = true; aEl.style.display = 'none';
+        document.body.appendChild(aEl); remoteAudioEls.set(gidN, aEl);
+      }
+      aEl.srcObject = p.stream;
+      aEl.play().catch(function () {});
+      attachRemoteAnalyser(p);
+      bindMediaElements();
+    };
+    pc.onconnectionstatechange = function () {
+      if (!p.pc) return;
+      var st = p.pc.connectionState;
+      if (st === 'connected') {
+        p.iceRestarted = false;
+        if (p.discTimer) { clearTimeout(p.discTimer); p.discTimer = null; }
+        stopRing();
+      } else if (st === 'disconnected' || st === 'failed') {
+        if (!p.iceRestarted && typeof p.pc.restartIce === 'function') {
+          p.iceRestarted = true;
+          try { p.pc.restartIce(); } catch (e) {}
+        }
+        if (!p.discTimer) {
+          p.discTimer = setTimeout(function () {
+            if (p.pc && (p.pc.connectionState === 'disconnected' || p.pc.connectionState === 'failed')) {
+              if (meeting && p.pc.connectionState === 'failed') {
+                toast(p.name + ' සමඟ සම්බන්ධතාවය අසාර්ථක විය (TURN server අවශ්‍ය විය හැක).', true);
+              }
+              closePeer(gidN);
+              renderMeet();
+            }
+          }, 8000);
+        }
+      }
+    };
+    return pc;
+  }
 
-    ch.on('broadcast', { event: 'call:accept' }, function (msg) {
-      var d = msg && msg.payload;
-      if (!d || d.callId !== callId || !isCaller || !activeCall || !pc) return;
-      stopRing();
-      if (ringTimeout) { clearTimeout(ringTimeout); ringTimeout = null; }
-      status = 'connecting';
-      renderOverlay();
-      pc.createOffer({
-        offerToReceiveAudio: true,
-        offerToReceiveVideo: activeCall.mode === 'video',
+  function sendOfferTo(p) {
+    var gidN = normGid(p.gid);
+    var pc = createPeerConnection(p);
+    pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: true })
+      .then(function (offer) {
+        return pc.setLocalDescription(offer).then(function () {
+          sendRoom('rtc:offer', { code: meeting.code, fromGid: myGidNorm, toGid: gidN, sdp: offer });
+        });
       })
-        .then(function (offer) {
-          return pc.setLocalDescription(offer).then(function () {
-            sendRoom('call:offer', { callId: callId, fromGid: myGidNorm, sdp: offer });
-            sendRoom('call:media-state', {
-              callId: callId,
-              fromGid: myGidNorm,
-              muted: isMuted,
-              cameraOff: isCamOff,
-            });
-          });
-        })
-        .catch(function () {
-          toast('Failed to start call offer.', true);
-          cleanup();
-        });
+      .catch(function () {});
+  }
+
+  function replaceVideoTrackEverywhere(newTrack) {
+    peers.forEach(function (p) {
+      if (!p.pc) return;
+      var sender = p.videoSender || p.pc.getSenders().find(function (s) { return s.track && s.track.kind === 'video'; });
+      if (sender) {
+        p.videoSender = sender;
+        sender.replaceTrack(newTrack).catch(function () {});
+      } else if (newTrack && localStream) {
+        try { p.videoSender = p.pc.addTrack(newTrack, localStream); sendOfferTo(p); } catch (e) {}
+      }
+    });
+  }
+
+  /* ---------- Media Acquire ---------- */
+  function acquireMedia(mode) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      return Promise.reject({ name: 'NotSupported' });
+    }
+    var wantVid = mode === 'video';
+    return navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true },
+      video: wantVid ? { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } } : false,
+    }).catch(function (err) {
+      if (wantVid && (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError')) {
+        toast('කැමරාවක් හමු නොවීය — Audio පමණක් භාවිතා කරයි.');
+        return navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      }
+      throw err;
+    });
+  }
+  function mediaErrMsg(err, mode) {
+    var n = err && err.name;
+    if (n === 'NotAllowedError' || n === 'PermissionDeniedError') {
+      return mode === 'video' ? 'කැමරාව/මයික්‍රොෆෝනය සඳහා බ්‍රවුසර අවසරය දී නැත.' : 'මයික්‍රොෆෝනය සඳහා බ්‍රවුසර අවසරය දී නැත.';
+    }
+    if (n === 'NotFoundError' || n === 'DevicesNotFoundError') return 'මයික්‍රොෆෝනයක් / කැමරාවක් හමු නොවීය.';
+    return 'Microphone/Camera access failed.';
+  }
+
+  /* ---------- Meeting Room Channel ---------- */
+  function joinMeetingRoom(code, isCreating) {
+    if (roomCh && sb) { var old = roomCh; roomCh = null; try { sb.removeChannel(old); } catch (e) {} }
+    var ch = sb.channel('lms-meet:' + code, { config: { broadcast: { self: false } } });
+
+    ch.on('broadcast', { event: 'meet:hello' }, function (msg) {
+      var d = msg && msg.payload;
+      if (!d || d.code !== code || !meeting || normGid(d.gid) === myGidNorm) return;
+      if (status !== 'active') return;
+      if (peers.size >= MAX_MESH_PEERS) return;
+      var p = ensurePeer(d);
+      if (!p) return;
+      sendRoom('meet:welcome', {
+        code: code, toGid: normGid(d.gid), from: myStatePayload(),
+        hostGid: meeting.hostGid, hostName: meeting.hostName, title: meeting.title,
+        mode: meeting.mode, locked: !!meeting.locked,
+        allowUnmute: meeting.allowUnmute !== false, allowScreen: meeting.allowScreen !== false,
+      });
+      if (myGidNorm < normGid(d.gid)) sendOfferTo(p);
+      renderMeet();
     });
 
-    ch.on('broadcast', { event: 'call:offer' }, function (msg) {
+    ch.on('broadcast', { event: 'meet:welcome' }, function (msg) {
       var d = msg && msg.payload;
-      if (!d || d.callId !== callId || isCaller || !pc) return;
-      pc.setRemoteDescription(new RTCSessionDescription(d.sdp))
-        .then(function () {
-          drainIce();
-          return pc.createAnswer();
-        })
-        .then(function (ans) {
-          return pc.setLocalDescription(ans).then(function () {
-            sendRoom('call:answer', { callId: callId, fromGid: myGidNorm, sdp: ans });
-            sendRoom('call:media-state', {
-              callId: callId,
-              fromGid: myGidNorm,
-              muted: isMuted,
-              cameraOff: isCamOff,
-            });
-          });
-        })
-        .catch(function () {
-          toast('Failed to answer call.', true);
-          cleanup();
-        });
+      if (!d || d.code !== code || !meeting || normGid(d.toGid) !== myGidNorm) return;
+      if (status !== 'active') return;
+      if (d.hostGid) {
+        meeting.hostGid = d.hostGid;
+        meeting.hostName = d.hostName || meeting.hostName;
+        if (d.title) meeting.title = d.title;
+        meeting.locked = !!d.locked;
+        meeting.allowUnmute = d.allowUnmute !== false;
+        meeting.allowScreen = d.allowScreen !== false;
+      }
+      var p = ensurePeer(d.from);
+      if (p && myGidNorm < normGid(d.from.gid)) sendOfferTo(p);
+      renderMeet();
     });
 
-    ch.on('broadcast', { event: 'call:answer' }, function (msg) {
+    ch.on('broadcast', { event: 'meet:knock' }, function (msg) {
       var d = msg && msg.payload;
-      if (!d || d.callId !== callId || !isCaller || !pc) return;
-      pc.setRemoteDescription(new RTCSessionDescription(d.sdp))
-        .then(drainIce)
-        .catch(function () {
-          toast('Failed to connect call.', true);
-          cleanup();
-        });
-    });
-
-    ch.on('broadcast', { event: 'call:ice' }, function (msg) {
-      var d = msg && msg.payload;
-      if (!d || d.callId !== callId || !d.candidate) return;
-      if (!pc || !pc.remoteDescription) {
-        iceQueue.push(d.candidate);
+      if (!d || d.code !== code || !isHost()) return;
+      var gidN = normGid(d.gid);
+      if (!gidN || gidN === myGidNorm) return;
+      if (!meeting.locked) {
+        sendRoom('host:admit', { code: code, fromGid: myGidNorm, toGid: gidN, meta: { hostGid: meeting.hostGid, hostName: meeting.hostName, title: meeting.title, mode: meeting.mode, allowUnmute: meeting.allowUnmute, allowScreen: meeting.allowScreen } });
         return;
       }
-      pc.addIceCandidate(new RTCIceCandidate(d.candidate)).catch(function () {});
+      waitingList.set(gidN, { gid: d.gid, name: d.name || d.gid, role: d.role || 'qat', department: d.department || 'General' });
+      sendRoom('host:wait', { code: code, fromGid: myGidNorm, toGid: gidN, hostGid: meeting.hostGid, hostName: meeting.hostName, title: meeting.title });
+      playPing();
+      toast(d.name + ' meeting එකට join වීමට අවසර ඉල්ලයි.');
+      if (!sideTab) sideTab = 'people';
+      renderMeet();
     });
 
-    ch.on('broadcast', { event: 'call:reject' }, function (msg) {
+    ch.on('broadcast', { event: 'host:wait' }, function (msg) {
       var d = msg && msg.payload;
-      if (!d || d.callId !== callId) return;
+      if (!d || d.code !== code || normGid(d.toGid) !== myGidNorm || status !== 'lobby') return;
+      meeting.hostConfirmed = true;
+      meeting.hostGid = d.hostGid || meeting.hostGid;
+      meeting.hostName = d.hostName || meeting.hostName;
+      if (d.title) meeting.title = d.title;
+      meeting.locked = true;
+      renderMeet();
+    });
+
+    ch.on('broadcast', { event: 'host:admit' }, function (msg) {
+      var d = msg && msg.payload;
+      if (!d || d.code !== code || normGid(d.toGid) !== myGidNorm || status !== 'lobby') return;
+      if (d.meta) {
+        meeting.hostGid = d.meta.hostGid || meeting.hostGid;
+        meeting.hostName = d.meta.hostName || meeting.hostName;
+        meeting.title = d.meta.title || meeting.title;
+        meeting.mode = d.meta.mode || meeting.mode;
+        meeting.allowUnmute = d.meta.allowUnmute !== false;
+        meeting.allowScreen = d.meta.allowScreen !== false;
+      }
+      enterActiveMeeting();
+    });
+
+    ch.on('broadcast', { event: 'host:deny' }, function (msg) {
+      var d = msg && msg.payload;
+      if (!d || d.code !== code || normGid(d.toGid) !== myGidNorm || status !== 'lobby') return;
       playChime(false);
-      toast(
-        d.reason === 'permission_denied'
-          ? 'අනෙක් පාර්ශ්වයේ කැමරා/මයික් අවසරය නොමැත.'
-          : 'ඇමතුම ප්‍රතික්ෂේප කරන ලදී (Call declined).'
-      );
-      cleanup();
+      toast('Host ඔබගේ join ඉල්ලීම ප්‍රතික්ෂේප කළේය.', true);
+      cleanupMeeting();
     });
 
-    ch.on('broadcast', { event: 'call:busy' }, function (msg) {
+    ch.on('broadcast', { event: 'rtc:offer' }, function (msg) {
       var d = msg && msg.payload;
-      if (!d || d.callId !== callId) return;
+      if (!d || d.code !== code || normGid(d.toGid) !== myGidNorm || status !== 'active') return;
+      var p = ensurePeer({ gid: d.fromGid });
+      if (!p) return;
+      var pc = createPeerConnection(p);
+      pc.setRemoteDescription(new RTCSessionDescription(d.sdp))
+        .then(function () { drainPeerIce(p); return pc.createAnswer(); })
+        .then(function (ans) {
+          return pc.setLocalDescription(ans).then(function () {
+            sendRoom('rtc:answer', { code: code, fromGid: myGidNorm, toGid: normGid(d.fromGid), sdp: ans });
+          });
+        })
+        .catch(function () {});
+    });
+
+    ch.on('broadcast', { event: 'rtc:answer' }, function (msg) {
+      var d = msg && msg.payload;
+      if (!d || d.code !== code || normGid(d.toGid) !== myGidNorm || status !== 'active') return;
+      var p = peers.get(normGid(d.fromGid));
+      if (!p || !p.pc) return;
+      p.pc.setRemoteDescription(new RTCSessionDescription(d.sdp)).then(function () { drainPeerIce(p); }).catch(function () {});
+    });
+
+    ch.on('broadcast', { event: 'rtc:ice' }, function (msg) {
+      var d = msg && msg.payload;
+      if (!d || d.code !== code || normGid(d.toGid) !== myGidNorm || !d.candidate) return;
+      var p = peers.get(normGid(d.fromGid));
+      if (!p) return;
+      if (!p.pc || !p.pc.remoteDescription) { p.iceQueue.push(d.candidate); return; }
+      p.pc.addIceCandidate(new RTCIceCandidate(d.candidate)).catch(function () {});
+    });
+
+    ch.on('broadcast', { event: 'meet:state' }, function (msg) {
+      var d = msg && msg.payload;
+      if (!d || d.code !== code || normGid(d.gid) === myGidNorm) return;
+      var p = peers.get(normGid(d.gid));
+      if (!p) return;
+      if (typeof d.muted === 'boolean') p.muted = d.muted;
+      if (typeof d.camOff === 'boolean') p.camOff = d.camOff;
+      if (typeof d.screenSharing === 'boolean') p.screenSharing = d.screenSharing;
+      if (typeof d.handRaised === 'boolean') {
+        if (d.handRaised && !p.handRaised) { playPing(); toast('✋ ' + p.name + ' අත එසවීය.'); }
+        p.handRaised = d.handRaised;
+      }
+      renderMeet();
+    });
+
+    ch.on('broadcast', { event: 'meet:chat' }, function (msg) {
+      var d = msg && msg.payload;
+      if (!d || d.code !== code || !d.id || seenMsgIds.has(d.id)) return;
+      seenMsgIds.add(d.id);
+      chatMsgs.push(d);
+      if (sideTab !== 'chat') { unreadChat++; playPing(); }
+      renderMeet();
+      var box = document.getElementById('gss-chat-scroll');
+      if (box) box.scrollTop = box.scrollHeight;
+    });
+
+    ch.on('broadcast', { event: 'meet:react' }, function (msg) {
+      var d = msg && msg.payload;
+      if (!d || d.code !== code || !d.emoji) return;
+      spawnReaction(d.emoji, d.name || '');
+    });
+
+    ch.on('broadcast', { event: 'meet:leave' }, function (msg) {
+      var d = msg && msg.payload;
+      if (!d || d.code !== code) return;
+      var gidN = normGid(d.fromGid);
+      var p = peers.get(gidN);
+      if (p) { toast(p.name + ' meeting එකෙන් ඉවත් විය.'); closePeer(gidN); renderMeet(); }
+    });
+
+    /* --- Host-Verified Controls --- */
+    ch.on('broadcast', { event: 'host:policy' }, function (msg) {
+      var d = msg && msg.payload;
+      if (!d || d.code !== code || !meeting || normGid(d.fromGid) !== normGid(meeting.hostGid)) return;
+      meeting.locked = !!d.locked;
+      meeting.allowUnmute = d.allowUnmute !== false;
+      meeting.allowScreen = d.allowScreen !== false;
+      if (!isHost() && !meeting.allowScreen && isScreenSharing) stopScreenShare();
+      renderMeet();
+    });
+
+    ch.on('broadcast', { event: 'host:mute' }, function (msg) {
+      var d = msg && msg.payload;
+      if (!d || d.code !== code || !meeting || normGid(d.fromGid) !== normGid(meeting.hostGid)) return;
+      if (d.toGid !== 'all' && normGid(d.toGid) !== myGidNorm) return;
+      if (!isHost() && !isMuted) {
+        setMuted(true, true);
+        toast('Host ඔබව Mute කළේය.');
+      }
+    });
+
+    ch.on('broadcast', { event: 'host:cam-off' }, function (msg) {
+      var d = msg && msg.payload;
+      if (!d || d.code !== code || !meeting || normGid(d.fromGid) !== normGid(meeting.hostGid)) return;
+      if (normGid(d.toGid) !== myGidNorm) return;
+      if (!isHost()) {
+        if (isScreenSharing) stopScreenShare();
+        setCamOff(true, true);
+        toast('Host ඔබගේ කැමරාව Off කළේය.');
+      }
+    });
+
+    ch.on('broadcast', { event: 'host:remove' }, function (msg) {
+      var d = msg && msg.payload;
+      if (!d || d.code !== code || !meeting || normGid(d.fromGid) !== normGid(meeting.hostGid)) return;
+      if (normGid(d.toGid) !== myGidNorm) return;
       playChime(false);
-      toast('පරිශීලකයා දැනට වෙනත් ඇමතුමක සිටී (Busy).');
-      cleanup();
+      toast('Host ඔබව meeting එකෙන් ඉවත් කළේය.', true);
+      cleanupMeeting();
     });
 
-    ch.on('broadcast', { event: 'call:media-state' }, function (msg) {
+    ch.on('broadcast', { event: 'host:transfer' }, function (msg) {
       var d = msg && msg.payload;
-      if (!d || d.callId !== callId) return;
-      remoteMuted = !!d.muted;
-      remoteCamOff = !!d.cameraOff;
-      renderOverlay();
+      if (!d || d.code !== code || !meeting || normGid(d.fromGid) !== normGid(meeting.hostGid)) return;
+      if (!d.newHostGid) return;
+      meeting.hostGid = d.newHostGid;
+      meeting.hostName = d.newHostName || d.newHostGid;
+      if (normGid(d.newHostGid) === myGidNorm) {
+        toast('👑 ඔබ දැන් මෙම meeting එකේ නව Host වේ.');
+      } else {
+        toast('👑 ' + meeting.hostName + ' දැන් නව Host වේ.');
+      }
+      renderMeet();
     });
 
-    ch.on('broadcast', { event: 'call:end' }, function (msg) {
+    ch.on('broadcast', { event: 'host:end-all' }, function (msg) {
       var d = msg && msg.payload;
-      if (!d || d.callId !== callId) return;
+      if (!d || d.code !== code || !meeting || normGid(d.fromGid) !== normGid(meeting.hostGid)) return;
       playChime(false);
-      toast('ඇමතුම අවසන් විය (Call ended).');
-      cleanup();
+      toast('Host meeting එක සියලු දෙනාටම අවසන් කළේය.');
+      cleanupMeeting();
+    });
+
+    ch.on('broadcast', { event: 'meet:decline' }, function (msg) {
+      var d = msg && msg.payload;
+      if (!d || d.code !== code) return;
+      toast((d.name || 'පරිශීලකයා') + ' ඇමතුම ප්‍රතික්ෂේප කළේය.');
+      if (peers.size === 0 && isCreating) { /* host stays in meeting so others can still join */ }
     });
 
     roomCh = ch;
     return waitSub(ch, 4500);
   }
 
-  function mediaErrMsg(err, mode) {
-    var n = err && err.name;
-    if (n === 'NotAllowedError' || n === 'PermissionDeniedError') {
-      return mode === 'video'
-        ? 'කැමරාව සහ මයික්‍රොෆෝනය සඳහා බ්‍රවුසර අවසරය දී නැත.'
-        : 'මයික්‍රොෆෝනය සඳහා බ්‍රවුසර අවසරය දී නැත.';
-    }
-    if (n === 'NotFoundError' || n === 'DevicesNotFoundError') {
-      return mode === 'video' ? 'කැමරාවක් හෝ මයික්‍රොෆෝනයක් හමු නොවීය.' : 'මයික්‍රොෆෝනයක් හමු නොවීය.';
-    }
-    return 'Microphone/Camera access failed.';
+  function enterActiveMeeting() {
+    status = 'active';
+    startedAt = Date.now();
+    playChime(true);
+    if (localStream) startLocalSpeakerMonitor(localStream);
+    if (durTimer) clearInterval(durTimer);
+    durTimer = setInterval(function () {
+      var el = document.getElementById('gss-meet-timer');
+      if (el && startedAt) el.textContent = fmtDur(Math.floor((Date.now() - startedAt) / 1000));
+    }, 1000);
+    renderMeet();
+    sendRoom('meet:hello', Object.assign({ code: meeting.code }, myStatePayload()));
   }
-
-  /* ---------- Actions ---------- */
-  function startCall(peer, mode) {
-    if (!canInitiate) {
-      toast('QAT ගිණුම් වලට ඇමතුම් ගැනීමට අවසර නැත.', true);
-      return;
-    }
-    if (status !== 'idle') {
-      toast('ඔබ දැනටමත් ඇමතුමක සිටී.');
-      return;
-    }
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      toast('ඔබගේ බ්‍රවුසරය Audio/Video ඇමතුම් සඳහා සහය නොදක්වයි.', true);
-      return;
-    }
-    navigator.mediaDevices
-      .getUserMedia({
-        audio: true,
-        video: mode === 'video' ? { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } } : false,
-      })
-      .then(function (stream) {
-        var callId = genCallId();
-        localStream = stream;
-        isMuted = false;
-        isCamOff = mode !== 'video';
-        activeCall = { callId: callId, peer: peer, mode: mode, direction: 'outgoing' };
-        status = 'calling';
-        startOutgoingRing();
-        renderOverlay();
-        var dr = document.getElementById('gss-call-drawer');
-        if (dr) dr.classList.remove('open');
-
-        return joinRoom(callId, true)
-          .then(function () {
-            setupPc(callId, stream);
-            return sendInbox(peer.gid, 'call:invite', {
-              callId: callId,
-              mode: mode,
-              from: session,
-              toGid: peer.gid,
-              sentAt: Date.now(),
-            });
-          })
-          .then(function (ok) {
-            if (!ok) {
-              toast('ඇමතුම යැවීමට නොහැකි විය.', true);
-              cleanup();
-              return;
-            }
-            ringTimeout = setTimeout(function () {
-              if (status === 'calling' && activeCall && activeCall.callId === callId) {
-                sendInbox(peer.gid, 'call:cancel', { callId: callId, fromGid: myGidNorm, reason: 'timeout' });
-                playChime(false);
-                toast(peer.name + ' පිළිතුරු දුන්නේ නැත (No answer).');
-                cleanup();
-              }
-            }, 40000);
-          });
-      })
-      .catch(function (err) {
-        toast(mediaErrMsg(err, mode), true);
-      });
-  }
-
-  function acceptCall() {
-    if (!activeCall || status !== 'ringing') return;
-    var cur = activeCall;
-    stopRing();
-    if (ringTimeout) { clearTimeout(ringTimeout); ringTimeout = null; }
-    navigator.mediaDevices
-      .getUserMedia({
-        audio: true,
-        video: cur.mode === 'video' ? { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } } : false,
-      })
-      .then(function (stream) {
-        localStream = stream;
-        isMuted = false;
-        isCamOff = cur.mode !== 'video';
-        status = 'connecting';
-        renderOverlay();
-        return joinRoom(cur.callId, false).then(function () {
-          setupPc(cur.callId, stream);
-          sendRoom('call:accept', { callId: cur.callId, fromGid: myGidNorm });
-        });
-      })
-      .catch(function (err) {
-        toast(mediaErrMsg(err, cur.mode), true);
-        var rej = sb.channel('lms-call-room:' + cur.callId);
-        waitSub(rej, 2500).then(function () {
-          rej.send({
-            type: 'broadcast',
-            event: 'call:reject',
-            payload: { callId: cur.callId, fromGid: myGidNorm, reason: 'permission_denied' },
-          });
-          setTimeout(function () { sb.removeChannel(rej); }, 500);
-        });
-        cleanup();
-      });
-  }
-
-  function rejectCall() {
-    if (!activeCall) return;
-    var cur = activeCall;
-    stopRing();
-    var rej = sb.channel('lms-call-room:' + cur.callId);
-    waitSub(rej, 2500).then(function () {
-      rej.send({ type: 'broadcast', event: 'call:reject', payload: { callId: cur.callId, fromGid: myGidNorm } });
-      setTimeout(function () { sb.removeChannel(rej); }, 500);
-    });
-    cleanup();
-  }
-
-  function endCall() {
-    if (!activeCall) return cleanup();
-    var cur = activeCall;
-    playChime(false);
-    if (cur.direction === 'outgoing' && status === 'calling') {
-      sendInbox(cur.peer.gid, 'call:cancel', { callId: cur.callId, fromGid: myGidNorm });
-    }
-    sendRoom('call:end', { callId: cur.callId, fromGid: myGidNorm });
-    cleanup();
-  }
-
-  function toggleMute() {
-    if (!localStream || !activeCall) return;
-    isMuted = !isMuted;
-    localStream.getAudioTracks().forEach(function (t) { t.enabled = !isMuted; });
-    sendRoom('call:media-state', {
-      callId: activeCall.callId,
-      fromGid: myGidNorm,
-      muted: isMuted,
-      cameraOff: isCamOff,
-    });
-    renderOverlay();
-  }
-
-  function toggleCam() {
-    if (!localStream || !activeCall) return;
-    var vt = localStream.getVideoTracks();
-    if (!vt.length) return;
-    isCamOff = !isCamOff;
-    vt.forEach(function (t) { t.enabled = !isCamOff; });
-    sendRoom('call:media-state', {
-      callId: activeCall.callId,
-      fromGid: myGidNorm,
-      muted: isMuted,
-      cameraOff: isCamOff,
-    });
-    renderOverlay();
-  }
-
-  /* ---------- UI Rendering ---------- */
-  function renderDrawer() {
-    if (!canInitiate) return;
-    var badge = document.getElementById('gss-call-badge');
-    var body = document.getElementById('gss-cd-body');
-    var deptLower = session.department.toLowerCase();
-    var list = onlinePeers.filter(function (p) {
-      if (isGeneralAdmin) return true;
-      var pDept = String(p.department || 'General').toLowerCase();
-      if (session.role === 'super_admin') {
-        return pDept === deptLower || (p.role === 'super_admin' && (pDept === 'general' || pDept === 'all'));
-      }
-      if (p.role === 'qat') return pDept === deptLower || !p.department;
-      if (p.role === 'super_admin') return pDept === deptLower || pDept === 'general' || pDept === 'all';
-      return false;
-    });
-
-    if (badge) badge.textContent = String(list.length);
-    if (!body) return;
-    if (!list.length) {
-      body.innerHTML = '<div class="gss-cd-empty">දැනට Online සිටින පරිශීලකයින් කිසිවෙකු නොමැත.</div>';
-      return;
-    }
-    body.innerHTML = list
-      .map(function (p, i) {
-        return (
-          '<div class="gss-cd-row">' +
-          '<div class="gss-cd-meta">' +
-          '<div class="gss-cd-name">' + esc(p.name) + '</div>' +
-          '<div class="gss-cd-sub">' + esc(roleLabel(p.role, p.department)) + ' • ' + esc(p.gid) + '</div>' +
-          '</div>' +
-          '<div class="gss-cd-btns">' +
-          '<button class="gss-cbtn gss-cbtn-audio" data-idx="' + i + '" data-mode="audio" title="Audio Call">📞</button>' +
-          '<button class="gss-cbtn gss-cbtn-video" data-idx="' + i + '" data-mode="video" title="Video Call">🎥</button>' +
-          '</div></div>'
-        );
-      })
-      .join('');
-
-    body.querySelectorAll('button[data-idx]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var peer = list[Number(btn.getAttribute('data-idx'))];
-        var mode = btn.getAttribute('data-mode');
-        if (peer) startCall(peer, mode);
-      });
-    });
-  }
-
-  function renderOverlay() {
-    var ov = document.getElementById('gss-call-overlay');
-    if (!ov) return;
-    if (status === 'idle' || !activeCall) {
-      ov.className = '';
-      ov.innerHTML = '';
-      return;
-    }
-    var peer = activeCall.peer;
-    var isVideo = activeCall.mode === 'video';
-    var statusText =
-      status === 'calling'
-        ? 'Calling...'
-        : status === 'connecting'
-        ? 'Connecting...'
-        : startedAt
-        ? fmtDur(Math.floor((Date.now() - startedAt) / 1000))
-        : '00:00';
-
-    if (status === 'ringing') {
-      ov.className = 'open';
-      ov.innerHTML =
-        '<div class="gss-card">' +
-        '<span class="gss-pill">' + (isVideo ? '🎥 Incoming Video Call' : '📞 Incoming Audio Call') + '</span>' +
-        '<div class="gss-avatar">' + esc(initials(peer.name)) + '</div>' +
-        '<div class="gss-name">' + esc(peer.name) + '</div>' +
-        '<p class="gss-sub">' + esc(roleLabel(peer.role, peer.department)) + ' • ' + esc(peer.gid) + '</p>' +
-        '<div class="gss-actions">' +
-        '<button class="gss-round gss-btn-end" id="gss-act-decline" title="Decline">✖</button>' +
-        '<button class="gss-round gss-btn-accept" id="gss-act-accept" title="Accept">' + (isVideo ? '🎥' : '📞') + '</button>' +
-        '</div></div>';
-      document.getElementById('gss-act-decline').onclick = rejectCall;
-      document.getElementById('gss-act-accept').onclick = acceptCall;
-      return;
-    }
-
-    if (!isVideo) {
-      ov.className = 'open audio-mode';
-      ov.innerHTML =
-        '<div class="gss-card" style="width:310px;padding:22px">' +
-        '<span class="gss-pill">📞 Audio Call</span>' +
-        '<div class="gss-avatar" style="width:72px;height:72px;font-size:22px">' + esc(initials(peer.name)) + '</div>' +
-        '<div class="gss-name" style="font-size:17px">' + esc(peer.name) + '</div>' +
-        '<p class="gss-sub">' + esc(roleLabel(peer.role, peer.department)) + (remoteMuted ? ' • Muted' : '') + '</p>' +
-        '<span class="gss-timer" id="gss-call-timer">' + statusText + '</span>' +
-        '<div class="gss-actions">' +
-        '<button class="gss-round gss-round-sm gss-btn-ctrl' + (isMuted ? ' off' : '') + '" id="gss-act-mute" title="Mute/Unmute">' + (isMuted ? '🔇' : '🎙️') + '</button>' +
-        '<button class="gss-round gss-round-sm gss-btn-end" id="gss-act-end" title="End Call">📵</button>' +
-        '</div></div>';
-      document.getElementById('gss-act-mute').onclick = toggleMute;
-      document.getElementById('gss-act-end').onclick = endCall;
-      return;
-    }
-
-    var hasRemoteVid =
-      remoteStream &&
-      remoteStream.getVideoTracks().some(function (t) { return t.readyState === 'live'; }) &&
-      !remoteCamOff &&
-      status === 'connected';
-
-    ov.className = 'open';
-    ov.innerHTML =
-      '<div class="gss-video-wrap">' +
-      '<video id="gss-remote-video" autoplay playsinline style="opacity:' + (hasRemoteVid ? '1' : '0') + '"></video>' +
-      (hasRemoteVid
-        ? ''
-        : '<div class="gss-vfallback"><div class="gss-avatar">' +
-          esc(initials(peer.name)) +
-          '</div><div class="gss-name">' +
-          esc(peer.name) +
-          '</div><p class="gss-sub">' +
-          (remoteCamOff ? 'Camera is off' : statusText) +
-          '</p></div>') +
-      '<video id="gss-local-video" autoplay playsinline muted style="opacity:' + (isCamOff ? '0.2' : '1') + '"></video>' +
-      '<div class="gss-vtop"><div><strong>' +
-      esc(peer.name) +
-      '</strong> <span style="opacity:.75;font-size:12px">• ' +
-      esc(roleLabel(peer.role, peer.department)) +
-      (remoteMuted ? ' • 🔇' : '') +
-      '</span></div><span class="gss-timer" id="gss-call-timer" style="margin:0">' +
-      statusText +
-      '</span></div>' +
-      '<div class="gss-vbot">' +
-      '<button class="gss-round gss-round-sm gss-btn-ctrl' + (isMuted ? ' off' : '') + '" id="gss-act-mute" title="Mute">' + (isMuted ? '🔇' : '🎙️') + '</button>' +
-      '<button class="gss-round gss-round-sm gss-btn-ctrl' + (isCamOff ? ' off' : '') + '" id="gss-act-cam" title="Camera">' + (isCamOff ? '🚫' : '🎥') + '</button>' +
-      '<button class="gss-round gss-round-sm gss-btn-end" id="gss-act-end" title="End Call">📵</button>' +
-      '</div></div>';
-
-    var rv = document.getElementById('gss-remote-video');
-    if (rv && remoteStream) {
-      rv.srcObject = remoteStream;
-      rv.play().catch(function () {});
-    }
-    var lv = document.getElementById('gss-local-video');
-    if (lv && localStream) {
-      lv.srcObject = localStream;
-      lv.play().catch(function () {});
-    }
-    document.getElementById('gss-act-mute').onclick = toggleMute;
-    document.getElementById('gss-act-cam').onclick = toggleCam;
-    document.getElementById('gss-act-end').onclick = endCall;
-  }
-
-  function mountUI() {
-    injectStyles();
-    if (!document.getElementById('gss-call-overlay')) {
-      var ov = document.createElement('div');
-      ov.id = 'gss-call-overlay';
-      document.body.appendChild(ov);
-    }
-    if (canInitiate && !document.getElementById('gss-call-fab')) {
-      var fab = document.createElement('button');
-      fab.id = 'gss-call-fab';
-      fab.type = 'button';
-      fab.innerHTML = '📞 Calls <span id="gss-call-badge">0</span>';
-      document.body.appendChild(fab);
-
-      var dr = document.createElement('div');
-      dr.id = 'gss-call-drawer';
-      dr.innerHTML =
-        '<div class="gss-cd-head">' +
-        '<h4><span class="gss-cd-dot"></span> Online Audio / Video Calls</h4>' +
-        '<button class="gss-cd-close" id="gss-cd-close" type="button">×</button>' +
-        '</div>' +
-        '<div class="gss-cd-body" id="gss-cd-body"></div>';
-      document.body.appendChild(dr);
-
-      fab.onclick = function () {
-        dr.classList.toggle('open');
-        renderDrawer();
-      };
-      document.getElementById('gss-cd-close').onclick = function () {
-        dr.classList.remove('open');
-      };
-      renderDrawer();
-    }
-  }
-
-  /* ---------- Init Realtime Channels ---------- */
-  function startRealtime(client) {
-    sb = client;
-    mountUI();
-
-    var pSubscribed = false;
-    var pPollTimer = null;
-    var existingOnline = null;
-    try {
-      existingOnline =
-        typeof sb.getChannels === 'function'
-          ? sb.getChannels().find(function (c) {
-              return c && (c.topic === 'realtime:lms-online' || c.topic === 'lms-online');
-            })
-          : null;
-    } catch (e) {}
-    var reusingSharedPresence = !!existingOnline;
-    var pCh = reusingSharedPresence
-      ? existingOnline
-      : sb.channel('lms-call-presence', {
-          config: { presence: { key: myGidNorm } },
-        });
-
-    function applyPresenceVisibility(showOnline) {
-      session.showOnline = !!showOnline;
-      if (reusingSharedPresence) return;
-      if (!pCh || !pSubscribed) return;
-      try {
-        if (session.showOnline) {
-          pCh.track({
-            gid: session.gid,
-            name: session.name,
-            role: session.role,
-            department: session.department,
-            since: Date.now(),
-          });
-        } else if (typeof pCh.untrack === 'function') {
-          pCh.untrack();
-        } else {
-          pCh.track({ gid: session.gid, leaving: true });
-        }
-      } catch (e) {}
-    }
-
-    function syncPeers() {
-      try {
-        var state = pCh.presenceState();
-        var seen = new Set();
-        var list = [];
-        Object.keys(state).forEach(function (k) {
-          (state[k] || []).forEach(function (m) {
-            if (!m || !m.gid || m.leaving) return;
-            var ng = normGid(m.gid);
-            if (!ng || ng === myGidNorm || seen.has(ng)) return;
-            seen.add(ng);
-            list.push({
-              gid: m.gid,
-              name: m.name || m.gid,
-              role: m.role || 'qat',
-              department: m.department || 'General',
-            });
-          });
-        });
-        onlinePeers = list;
-        renderDrawer();
-      } catch (e) {}
-    }
-
-    if (reusingSharedPresence) {
-      pSubscribed = true;
-      var alreadySub = pCh.state === 'joined' || pCh.state === 'joining';
-      if (!alreadySub) {
-        try {
-          pCh
-            .on('presence', { event: 'sync' }, syncPeers)
-            .on('presence', { event: 'join' }, syncPeers)
-            .on('presence', { event: 'leave' }, syncPeers);
-        } catch (e) {}
-      }
-      syncPeers();
-      pPollTimer = setInterval(syncPeers, 4000);
-    } else {
-      pCh
-        .on('presence', { event: 'sync' }, syncPeers)
-        .on('presence', { event: 'join' }, syncPeers)
-        .on('presence', { event: 'leave' }, syncPeers)
-        .subscribe(function (st) {
-          if (st === 'SUBSCRIBED') {
-            pSubscribed = true;
-            var latest = getSession();
-            var visible = latest ? latest.showOnline !== false : session.showOnline !== false;
-            applyPresenceVisibility(visible);
-          }
-        });
-    }
-
-    window.addEventListener('lms:presence-changed', function (e) {
-      var latest = getSession();
-      var next =
-        e && e.detail && typeof e.detail.showOnline === 'boolean'
-          ? e.detail.showOnline
-          : latest
-          ? latest.showOnline !== false
-          : true;
-      applyPresenceVisibility(next);
-      if (reusingSharedPresence) syncPeers();
-    });
-
-    var inbox = sb.channel('lms-call-inbox:' + myGidNorm, {
-      config: { broadcast: { self: false } },
-    });
-
-    inbox
-      .on('broadcast', { event: 'call:invite' }, function (msg) {
-        var d = msg && msg.payload;
-        if (!d || !d.callId || !d.from || !d.from.gid) return;
-        if (normGid(d.toGid) !== myGidNorm) return;
-        if (handledInvites.has(d.callId)) return;
-        if (Date.now() - (d.sentAt || Date.now()) > 60000) return;
-
-        handledInvites.add(d.callId);
-        if (status !== 'idle') {
-          var bCh = sb.channel('lms-call-room:' + d.callId);
-          waitSub(bCh, 3000).then(function () {
-            bCh.send({ type: 'broadcast', event: 'call:busy', payload: { callId: d.callId, fromGid: myGidNorm } });
-            setTimeout(function () { sb.removeChannel(bCh); }, 500);
-          });
-          return;
-        }
-
-        activeCall = {
-          callId: d.callId,
-          peer: d.from,
-          mode: d.mode === 'video' ? 'video' : 'audio',
-          direction: 'incoming',
-        };
-        status = 'ringing';
-        startIncomingRing();
-        renderOverlay();
-
-        ringTimeout = setTimeout(function () {
-          if (status === 'ringing' && activeCall && activeCall.callId === d.callId) {
-            stopRing();
-            toast('මග හැරුණු ඇමතුම (Missed call): ' + d.from.name);
-            cleanup();
-          }
-        }, 45000);
-      })
-      .on('broadcast', { event: 'call:cancel' }, function (msg) {
-        var d = msg && msg.payload;
-        if (d && activeCall && activeCall.callId === d.callId && status === 'ringing') {
-          playChime(false);
-          toast('ඇමතුම අවලංගු කරන ලදී (Call cancelled).');
-          cleanup();
-        }
-      })
-      .subscribe();
-
-    var ctrlCh = null;
-    function handleKick(kickedGid) {
-      if (!kickedGid || normGid(kickedGid) !== myGidNorm) return;
-      try {
-        if (activeCall) {
-          if (activeCall.direction === 'outgoing' && status === 'calling') {
-            sendInbox(activeCall.peer.gid, 'call:cancel', { callId: activeCall.callId, fromGid: myGidNorm });
-          }
-          if (roomCh) {
-            roomCh.send({ type: 'broadcast', event: 'call:end', payload: { callId: activeCall.callId, fromGid: myGidNorm } });
-          }
-          toast('ඔබේ ගිණුම disable / delete කර ඇත. ඇමතුම විසන්ධි කරන ලදී.', true);
-        }
-      } catch (e) {}
-      cleanup();
-      if (pPollTimer) { clearInterval(pPollTimer); pPollTimer = null; }
-      applyPresenceVisibility(false);
-      if (!reusingSharedPresence) {
-        try { sb.removeChannel(pCh); } catch (e) {}
-      }
-      try { sb.removeChannel(inbox); } catch (e) {}
-      try { if (ctrlCh) sb.removeChannel(ctrlCh); } catch (e) {}
-    }
-
-    try {
-      var existingCtrl =
-        typeof sb.getChannels === 'function'
-          ? sb.getChannels().find(function (c) {
-              return c && (c.topic === 'realtime:lms-control' || c.topic === 'lms-control');
-            })
-          : null;
-      if (!existingCtrl && (!window.LMS || session.role === 'super_admin')) {
-        ctrlCh = sb.channel('lms-control');
-        ctrlCh
-          .on('broadcast', { event: 'kick' }, function (msg) {
-            handleKick(msg && msg.payload ? msg.payload.gid : '');
-          })
-          .subscribe();
-      }
-    } catch (e) {
-      console.warn('lms-calls kick listener skipped:', e);
-    }
-
-    window.addEventListener('pagehide', function () {
-      if (pPollTimer) { clearInterval(pPollTimer); pPollTimer = null; }
-      if (activeCall && roomCh) {
-        roomCh.send({ type: 'broadcast', event: 'call:end', payload: { callId: activeCall.callId, fromGid: myGidNorm } });
-      }
-      if (!reusingSharedPresence) {
-        try { if (pCh && typeof pCh.untrack === 'function') pCh.untrack(); } catch (e) {}
-      }
-      cleanup();
-    });
-
-    window.addEventListener('beforeunload', function () {
-      if (pPollTimer) { clearInterval(pPollTimer); pPollTimer = null; }
-      if (activeCall && roomCh) {
-        roomCh.send({ type: 'broadcast', event: 'call:end', payload: { callId: activeCall.callId, fromGid: myGidNorm } });
-      }
-      if (!reusingSharedPresence) {
-        try { if (pCh && typeof pCh.untrack === 'function') pCh.untrack(); } catch (e) {}
-      }
-      cleanup();
-    });
-  }
-
-  function boot() {
-    getOrLoadSupabase(startRealtime);
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', boot);
-  } else {
-    boot();
-  }
-})();
