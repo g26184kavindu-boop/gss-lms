@@ -9,6 +9,25 @@
   var SUPPORT_SCRIPT_URL =
     'https://script.google.com/macros/s/AKfycbySGYavrYriNmbs1OHIvtkCaP2y2-a3exXY9Bm0X8gvGgr9T405PzRRoWLTzUvTgvU/exec';
 
+  function sbRpc(fnName, bodyObj) {
+    return fetch(SUPABASE_URL + '/rest/v1/rpc/' + encodeURIComponent(fnName), {
+      method: 'POST',
+      headers: sbHeaders(),
+      body: JSON.stringify(bodyObj || {}),
+    }).then(function (res) {
+      return res.text().then(function (txt) {
+        var json = null;
+        try { json = txt ? JSON.parse(txt) : null; } catch (e) { json = null; }
+        if (!res.ok) {
+          var err = new Error((json && (json.message || json.error)) || 'HTTP ' + res.status);
+          err.status = res.status;
+          throw err;
+        }
+        return json;
+      });
+    });
+  }
+
   function sbHeaders(extra) {
     var h = {
       apikey: SUPABASE_KEY,
