@@ -88,6 +88,7 @@
                             </select>
                         </div>
                     </div>
+                    <p id="format-switch-notice" class="hidden text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2.5"></p>
                 </div>
 
                 <!-- Dynamic Content Sections -->
@@ -182,6 +183,45 @@
     LMS.renderSidebar();
 
     const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+    function extractDriveId(rawVal) {
+        const s = String(rawVal || '').trim();
+        if (!s) return '';
+        const m = s.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/) || s.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+        return m ? m[1] : s;
+    }
+
+    function extractCoursePdfStoragePath(url) {
+        if (!url) return '';
+        const marker = '/storage/v1/object/public/course-pdfs/';
+        const str = String(url);
+        const idx = str.indexOf(marker);
+        if (idx === -1) return '';
+        const raw = str.slice(idx + marker.length).split('?')[0];
+        try { return decodeURIComponent(raw); } catch (_) { return raw; }
+    }
+
+    function updateFormatSwitchNotice() {
+        const noticeEl = document.getElementById('format-switch-notice');
+        if (!noticeEl) return;
+        if (!existingCourseData) {
+            noticeEl.classList.add('hidden');
+            return;
+        }
+        const fmt = formatDropdown ? formatDropdown.value : '';
+        const dropsVideo = fmt === 'pdf' && Boolean(existingCourseData.drive_file_id || existingCourseData.video_url);
+        const dropsPdf = fmt === 'video' && Boolean(existingCourseData.pdf_file || existingCourseData.pdf_url);
+        if (dropsVideo) {
+            noticeEl.textContent = 'Note: Switching to PDF Only will remove the currently attached Drive video after you click Update Course.';
+            noticeEl.classList.remove('hidden');
+        } else if (dropsPdf) {
+            noticeEl.textContent = 'Note: Switching to Video Only will remove the currently attached PDF file after you click Update Course.';
+            noticeEl.classList.remove('hidden');
+        } else {
+            noticeEl.classList.add('hidden');
+        }
+    }
+
     const round2 = n => Math.round(n * 100) / 100;
     const MAX_VIDEO_BYTES = 500 * 1024 * 1024;
     const MAX_PDF_BYTES = 25 * 1024 * 1024;
@@ -477,6 +517,7 @@
             if (videoSection) videoSection.classList.toggle('hidden', !(v === 'all' || v === 'video'));
             if (pdfSection) pdfSection.classList.toggle('hidden', !(v === 'all' || v === 'pdf'));
             if (finalQuizSection) finalQuizSection.classList.toggle('hidden', !v);
+            updateFormatSwitchNotice();
         });
     }
 
@@ -543,6 +584,7 @@
                 }
 
                 existingCourseData = data;
+                updateFormatSwitchNotice();
 
                 document.getElementById('course-category').value = data.category || 'New';
                 document.getElementById('course-name').value = data.name || '';
@@ -826,19 +868,61 @@
                     .eq('id', targetCourseId);
 
                 if (updError) throw updError;
+
+                // Best-effort cleanup of replaced or dropped media after DB update succeeds
+                const oldDriveId = extractDriveId(existingCourseData?.drive_file_id || existingCourseData?.video_url);
+                const newDriveId = extractDriveId(drive_file_id);
+                if (oldDriveId && oldDriveId !== newDriveId && window.LMS && typeof LMS.deleteVideo === 'function') {
+                    try { await LMS.deleteVideo(oldDriveId); } catch (e) { console.warn('Old Drive video cleanup skipped:', e?.message || e); }
+                }
+
+                const oldStoragePaths = new Set();
+                const oldPdfUrl = existingCourseData?.pdf_file || existingCourseData?.pdf_url || '';
+                if (oldPdfUrl && oldPdfUrl !== pdf_url) {
+                    const p = extractCoursePdfStoragePath(oldPdfUrl);
+                    if (p) oldStoragePaths.add(p);
+                }
+                const keptQuizImgs = new Set(finalQuizzes.map(q => q.image_url).filter(Boolean));
+                if (Array.isArray(existingCourseData?.final_quizzes)) {
+                    existingCourseData.final_quizzes.forEach(oldQ => {
+                        if (oldQ?.image_url && !keptQuizImgs.has(oldQ.image_url)) {
+                            const ip = extractCoursePdfStoragePath(oldQ.image_url);
+                            if (ip) oldStoragePaths.add(ip);
+                        }
+                    });
+                }
+                if (oldStoragePaths.size > 0) {
+                    try {
+                        const { error: rmErr } = await supabaseClient.storage.from('course-pdfs').remove([...oldStoragePaths]);
+                        if (rmErr) console.warn('Old storage cleanup skipped:', rmErr.message);
+                    } catch (e) {
+                        console.warn('Old storage cleanup error:', e?.message || e);
+                    }
+                }
+
                 alert(`Course (${targetCourseId}) updated successfully!`);
             } else {
-                coursePayload.id = targetCourseId;
+                let assignedId = targetCourseId;
+                coursePayload.id = assignedId;
                 coursePayload.created_by = getCreatorId();
                 coursePayload.department = getCreatorDept();
 
                 submitBtn.innerText = 'Saving Course to Database...';
-                const { error: insError } = await supabaseClient
+                let { error: insError } = await supabaseClient
                     .from('courses')
                     .insert([coursePayload]);
 
+                // Handle simultaneous Course ID race condition once
+                if (insError && (insError.code === '23505' || /duplicate key/i.test(insError.message || ''))) {
+                    await generateNextCourseId();
+                    assignedId = document.getElementById('course-id').value.trim();
+                    coursePayload.id = assignedId;
+                    const retryRes = await supabaseClient.from('courses').insert([coursePayload]);
+                    insError = retryRes.error;
+                }
+
                 if (insError) throw insError;
-                alert(`Course (${targetCourseId}) created successfully!`);
+                alert(`Course (${assignedId}) created successfully!`);
             }
 
             window.location.href = 'course-view.html';
