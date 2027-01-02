@@ -399,7 +399,7 @@
                     setErr('මෙම Recovery Code එක වැරදියි හෝ දැනටමත් භාවිත කර ඇත. කරුණාකර වෙනත් code එකක් උත්සාහ කරන්න.');
                     return;
                   }
-                  state.verified.recoveryCodeId = match.id;
+                  state.verified.recoveryCodeHash = expectedHash;
                   state.step = 'reset';
                   render();
                 });
