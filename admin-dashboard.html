@@ -256,15 +256,21 @@
       return;
     }
     sec.classList.remove('hidden');
-    list.innerHTML = pendingQats.map(q => `
+    list.innerHTML = pendingQats.map(q => {
+      const vis = String(q.profile_visibility || 'public').toLowerCase();
+      const isPrivate = vis === 'private';
+      const visTag = vis === 'admins-only' ? ' <span class="px-1.5 py-0.5 text-[10px] font-semibold bg-blue-50 text-blue-700 rounded">Admins Only</span>' : '';
+      const emailHtml = isPrivate ? '<span class="italic text-stone-400">Hidden (Private)</span>' : `${esc(q.email)}${visTag}`;
+      const telHtml = isPrivate ? '<span>Tel: <span class="italic text-stone-400">Hidden (Private)</span></span>' : (q.contact ? `<span>Tel: ${esc(q.contact)}</span>` : '');
+      return `
       <div class="bg-white border border-amber-200 rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-sm">
         <div class="space-y-1">
           <p class="text-sm font-bold text-stone-900">This QAT has requested to create an account — do you approve it?</p>
           <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-stone-600">
             <span><strong class="text-stone-800">${esc(q.name)}</strong> <span class="font-mono font-semibold text-blue-600">(${esc(q.qat_g_id)})</span></span>
             <span>User: ${esc(q.user_name)}</span>
-            <span>Email: ${esc(q.email)}</span>
-            ${q.contact ? `<span>Tel: ${esc(q.contact)}</span>` : ''}
+            <span>Email: ${emailHtml}</span>
+            ${telHtml}
             ${q.registered_via_course ? `<span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 font-semibold border border-blue-200">Via Course Link: ${esc(q.registered_via_course)}</span>` : ''}
           </div>
         </div>
@@ -273,7 +279,7 @@
           <button data-act="reject-qat" data-gid="${esc(q.qat_g_id)}" data-name="${esc(q.name || q.qat_g_id)}" class="px-4 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold rounded-xl transition">✕ Reject</button>
         </div>
       </div>
-    `).join('');
+    `; }).join('');
   }
 
   async function confirmQatAccount(qatGid) {
