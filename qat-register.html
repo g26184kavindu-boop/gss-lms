@@ -64,17 +64,27 @@
                 <option value="" disabled selected>-- Select Your Trainer (පුහුණුකරු තෝරන්න) --</option>
             </select>
             <input type="text" id="qat-trainer-manual" placeholder="Enter Approving Trainer G ID (e.g. G8404)" class="hidden w-full px-4 py-2.5 text-sm border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <div id="trainer-load-err" class="hidden mt-1.5 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-2">
+                <span id="trainer-load-err-text"></span>
+                <button type="button" id="retry-trainers-btn" class="shrink-0 font-semibold text-blue-700 hover:underline">Retry</button>
+            </div>
             <p class="text-[11px] text-stone-500 mt-1">ඔබ තෝරන ලද පුහුණුකරු විසින් තහවුරු කළ පසු ඔබගේ ගිණුම සක්‍රීය වේ.</p>
         </div>
 
         <div>
             <label for="qat-password" class="block text-xs font-semibold uppercase tracking-wider text-stone-700 mb-1">Password <span class="text-rose-500">*</span></label>
-            <input type="password" id="qat-password" placeholder="At least 8 characters" required class="w-full px-4 py-2.5 text-sm border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <div class="relative">
+                <input type="password" id="qat-password" placeholder="At least 8 characters" required class="w-full px-4 py-2.5 pr-16 text-sm border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <button type="button" data-toggle-pw="qat-password" class="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-blue-600 hover:text-blue-800">Show</button>
+            </div>
         </div>
 
         <div>
             <label for="qat-confirm-password" class="block text-xs font-semibold uppercase tracking-wider text-stone-700 mb-1">Confirm Password <span class="text-rose-500">*</span></label>
-            <input type="password" id="qat-confirm-password" placeholder="Confirm password" required class="w-full px-4 py-2.5 text-sm border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <div class="relative">
+                <input type="password" id="qat-confirm-password" placeholder="Confirm password" required class="w-full px-4 py-2.5 pr-16 text-sm border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <button type="button" data-toggle-pw="qat-confirm-password" class="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-blue-600 hover:text-blue-800">Show</button>
+            </div>
         </div>
 
         <button type="submit" id="submit-btn" class="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm rounded-xl shadow-sm transition">
@@ -170,15 +180,26 @@
         const loadingEl = document.getElementById('trainer-loading');
         const selEl = document.getElementById('qat-trainer');
         const manualEl = document.getElementById('qat-trainer-manual');
+        const errWrap = document.getElementById('trainer-load-err');
+        const errText = document.getElementById('trainer-load-err-text');
+        let loadError = null;
+
+        if (loadingEl) loadingEl.classList.remove('hidden');
+        if (selEl) { selEl.classList.add('hidden'); selEl.required = false; }
+        if (manualEl) { manualEl.classList.add('hidden'); manualEl.required = false; }
+        if (errWrap) errWrap.classList.add('hidden');
 
         try {
-            const { data } = await supabaseClient
+            const { data, error } = await supabaseClient
                 .from('admins')
                 .select('admin_g_id, admin_name, department, status')
                 .order('admin_name', { ascending: true });
+            if (error) throw error;
             trainersList = (data || []).filter(a => !a.status || String(a.status).toLowerCase() === 'active');
-        } catch (_) {
+        } catch (err) {
             trainersList = [];
+            loadError = err?.message || 'Unable to load trainer list.';
+            console.warn('loadTrainers error:', loadError);
         }
 
         if (loadingEl) loadingEl.classList.add('hidden');
@@ -188,9 +209,17 @@
             selEl.required = true;
             selEl.innerHTML = `<option value="" disabled selected>-- Select Your Trainer (පුහුණුකරු තෝරන්න) --</option>` +
                 trainersList.map(tr => `<option value="${esc(tr.admin_g_id)}">${esc(tr.admin_name)} (${esc(tr.admin_g_id)}) — ${esc(tr.department || 'Training')} Dept</option>`).join('');
-        } else if (manualEl) {
-            manualEl.classList.remove('hidden');
-            manualEl.required = true;
+        } else {
+            if (manualEl) {
+                manualEl.classList.remove('hidden');
+                manualEl.required = true;
+            }
+            if (errWrap && errText) {
+                errText.textContent = loadError
+                    ? 'Could not load trainer list (' + loadError + '). Enter Trainer G ID manually or retry.'
+                    : 'No active trainers found in dropdown. Enter Trainer G ID manually or retry.';
+                errWrap.classList.remove('hidden');
+            }
         }
     }
 
@@ -233,7 +262,7 @@
         try {
             const { data, error } = await supabaseClient
                 .from('qats')
-                .select('*')
+                .select('qat_g_id, user_name, name, email, contact, department, status, join_date, profile_picture, registered_via_admin, registered_via_course, profile_visibility, show_online_status')
                 .eq('qat_g_id', activePendingGid)
                 .maybeSingle();
 
@@ -286,6 +315,11 @@
         const confirmPassword = document.getElementById('qat-confirm-password').value;
         const btn = document.getElementById('submit-btn');
 
+        const telVal = document.getElementById('qat-tel').value.trim();
+        const telDigits = telVal.replace(/[^0-9]/g, '');
+        if (!/^\+?[0-9\s\-()]{9,20}$/.test(telVal) || telDigits.length < 9 || telDigits.length > 15) {
+            return alert("කරුණාකර වලංගු දුරකථන අංකයක් ඇතුළත් කරන්න (e.g. 07XXXXXXXX).");
+        }
         if (password !== confirmPassword) return alert("Passwords do not match!");
         if (password.length < 8) return alert("Password must be at least 8 characters long.");
 
@@ -386,6 +420,16 @@
         }
     });
 
+    document.getElementById('retry-trainers-btn')?.addEventListener('click', loadTrainers);
+    document.querySelectorAll('[data-toggle-pw]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const inp = document.getElementById(btn.dataset.togglePw);
+            if (!inp) return;
+            const show = inp.type === 'password';
+            inp.type = show ? 'text' : 'password';
+            btn.textContent = show ? 'Hide' : 'Show';
+        });
+    });
     loadTrainers();
 </script>
     <script src="lms-lang.js?v=4"></script>
