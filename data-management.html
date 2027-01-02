@@ -63,6 +63,7 @@
                     <h3 class="text-lg font-bold text-stone-900">Complete System Full Database Backup</h3>
                 </div>
                 <p class="text-stone-500 text-xs mt-1">Courses, Questions, Results, Users සහ Retake Audit Logs ඇතුළු දත්ත ගබඩාවේ JSON Backup එක බාගත කිරීම.</p>
+                <p class="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 mt-2">ආරක්ෂාව සඳහා JSON Backup එකට user passwords ඇතුළත් නොවේ (passwords omitted).</p>
             </div>
             <div class="flex gap-2">
                 <button id="backup-btn" onclick="downloadFullBackup()" class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 px-4 rounded-xl text-xs transition shadow-sm">
@@ -152,17 +153,26 @@
         loadActivityLogs();
     });
 
+    function readActivityLogs() {
+        try {
+            const parsed = JSON.parse(localStorage.getItem('gss_activity_logs') || '[]');
+            return Array.isArray(parsed) ? parsed : [];
+        } catch (_) {
+            return [];
+        }
+    }
+
     function logActivity(action, details) {
-        let logs = JSON.parse(localStorage.getItem('gss_activity_logs')) || [];
+        const logs = readActivityLogs();
         const timestamp = new Date().toLocaleString();
         logs.unshift({ timestamp, action, details });
         if (logs.length > 50) logs.pop();
-        localStorage.setItem('gss_activity_logs', JSON.stringify(logs));
+        try { localStorage.setItem('gss_activity_logs', JSON.stringify(logs)); } catch (_) {}
         loadActivityLogs();
     }
 
     function loadActivityLogs() {
-        let logs = JSON.parse(localStorage.getItem('gss_activity_logs')) || [];
+        const logs = readActivityLogs();
         const tbody = document.getElementById('logs-table-body');
         if (!tbody) return;
         if (logs.length === 0) {
@@ -186,9 +196,9 @@
     async function downloadMasterPersonnelExcel() {
         try {
             const [saRes, admRes, qatRes] = await Promise.all([
-                supabaseClient.from('super_admin').select('*'),
-                supabaseClient.from('admins').select('*'),
-                supabaseClient.from('qats').select('*')
+                supabaseClient.from('super_admin').select('department, super_admin_g_id, user_name, super_admin_name, biz_mail, contact, nic, dob, ol_a, ol_b, ol_c, ol_s, ol_f, al_details, higher_studies, status'),
+                supabaseClient.from('admins').select('department, admin_g_id, user_name, admin_name, email, contact, nic, dob, ol_a, ol_b, ol_c, ol_s, ol_f, al_details, higher_studies, status'),
+                supabaseClient.from('qats').select('department, qat_g_id, user_name, name, email, contact, nic, dob, ol_a, ol_b, ol_c, ol_s, ol_f, al_details, higher_studies, status, registered_via_admin')
             ]);
             if (saRes.error) throw saRes.error;
             if (admRes.error) throw admRes.error;
@@ -331,13 +341,21 @@
                 ? (prRes.data || [])
                 : (prRes.data || []).filter(r => (r.department || '').toLowerCase() === deptLower);
 
+            const stripPasswords = (rows) => (rows || []).map(row => {
+                const copy = { ...row };
+                delete copy.password;
+                delete copy.confirm_password;
+                return copy;
+            });
+
             const backupData = {
                 timestamp: new Date().toISOString(),
                 scope: isGeneralAdmin ? 'ALL' : loggedDept,
+                passwords_omitted: true,
                 departments: deptList,
-                super_admin: saList,
-                admins: admList,
-                qats: qatList,
+                super_admin: stripPasswords(saList),
+                admins: stripPasswords(admList),
+                qats: stripPasswords(qatList),
                 courses: courseList,
                 qat_completed_courses: ccList,
                 qat_quiz_attempts: attList,
@@ -372,7 +390,10 @@
         reader.onload = async function(e) {
             try {
                 const data = JSON.parse(e.target.result);
-                if (!confirm("Are you sure you want to restore data from this backup file?")) return;
+                const pwWarn = data.passwords_omitted
+                    ? "\n\nNote: This backup omits user passwords. Existing accounts will keep their current passwords."
+                    : "";
+                if (!confirm("Are you sure you want to restore data from this backup file?" + pwWarn)) return;
 
                 const tables = [
                     'departments',
@@ -423,7 +444,9 @@
 
     async function handleCSVImport() {
     if (!isGeneralAdmin) return alert('Permission denied: General Admin only.');
+    const ALLOWED_TABLES = new Set(['courses', 'qats', 'admins', 'qat_completed_courses']);
     const targetTable = document.getElementById('import-target').value;
+    if (!ALLOWED_TABLES.has(targetTable)) return alert('Invalid target table selected.');
     const fileInput = document.getElementById('csv-import-input');
     const file = fileInput.files[0];
 
