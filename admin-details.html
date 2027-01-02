@@ -171,13 +171,19 @@
 
             <div class="form-row space-y-1.5">
                 <label for="admin-password" class="block text-xs font-semibold uppercase tracking-wider text-stone-700">Password <span id="admin-pw-star" class="text-rose-500">*</span></label>
-                <input type="password" id="admin-password" placeholder="Enter password" class="w-full px-4 py-2.5 text-sm text-gray-700 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <div class="relative">
+                    <input type="password" id="admin-password" placeholder="Enter password" class="w-full px-4 py-2.5 pr-16 text-sm text-gray-700 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <button type="button" data-toggle-pw="admin-password" class="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-blue-600 hover:text-blue-800">Show</button>
+                </div>
                 <p id="admin-pw-hint" class="text-[11px] text-stone-400 mt-0.5">Must be at least 8 characters.</p>
             </div>
 
             <div class="form-row space-y-1.5">
                 <label for="admin-confirm-password" class="block text-xs font-semibold uppercase tracking-wider text-stone-700">Confirm Password</label>
-                <input type="password" id="admin-confirm-password" placeholder="Confirm password" class="w-full px-4 py-2.5 text-sm text-gray-700 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <div class="relative">
+                    <input type="password" id="admin-confirm-password" placeholder="Confirm password" class="w-full px-4 py-2.5 pr-16 text-sm text-gray-700 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <button type="button" data-toggle-pw="admin-confirm-password" class="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-blue-600 hover:text-blue-800">Show</button>
+                </div>
             </div>
 
             <div class="flex justify-end space-x-2 mt-6 pt-3 border-t border-gray-100">
@@ -228,7 +234,7 @@
         try {
             const { data: courses, error } = await supabaseClient
                 .from('courses')
-                .select('*')
+                .select('id, name, created_by, format, department')
                 .order('id', { ascending: true });
 
             let scopedCourses = courses || [];
@@ -268,10 +274,14 @@
 
         try {
             const [saRes, admRes, dRes] = await Promise.all([
-                supabaseClient.from('super_admin').select('*'),
-                supabaseClient.from('admins').select('*'),
+                supabaseClient.from('super_admin').select('super_admin_g_id, super_admin_name, user_name, biz_mail, contact, department, status, profile_visibility'),
+                supabaseClient.from('admins').select('admin_g_id, admin_name, user_name, email, contact, department, status, profile_visibility'),
                 supabaseClient.from('departments').select('name').order('name')
             ]);
+
+            if (saRes.error) throw saRes.error;
+            if (admRes.error) throw admRes.error;
+            if (dRes.error) console.warn('Departments load warning:', dRes.error.message);
 
             if (dRes.data && dRes.data.length > 0) {
                 loadedDepartments = dRes.data.map(d => d.name).filter(Boolean);
@@ -292,7 +302,8 @@
                         contact: sa.contact || '-',
                         role: 'Department Head',
                         department: sa.department || 'General',
-                        status: sa.status || 'Active'
+                        status: sa.status || 'Active',
+                        profile_visibility: sa.profile_visibility || 'public'
                     });
                 }
             });
@@ -307,7 +318,8 @@
                     contact: adm.contact || '-',
                     role: 'Trainer',
                     department: adm.department || 'Training',
-                    status: adm.status || 'Active'
+                    status: adm.status || 'Active',
+                    profile_visibility: adm.profile_visibility || 'public'
                 });
             });
 
@@ -366,12 +378,21 @@
             const toggleLabel = isInactive ? 'Activate' : 'Disable';
             const toggleColor = isInactive ? 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100' : 'text-amber-700 bg-amber-50 hover:bg-amber-100';
 
+            const isPrivate = String(member.profile_visibility || '').toLowerCase() === 'private';
+            const hideContact = isPrivate && !isGeneralSuperAdmin;
+            const emailCell = hideContact
+                ? `<span class="italic text-stone-400">Hidden (Private)</span>`
+                : `${esc(member.email)}${isPrivate ? ' <span class="ml-1 px-1.5 py-0.5 text-[10px] font-semibold bg-stone-100 text-stone-500 rounded">Private</span>' : ''}`;
+            const contactCell = hideContact
+                ? `<span class="italic text-stone-400">Hidden (Private)</span>`
+                : esc(member.contact);
+
             return `
                 <tr class="hover:bg-gray-50/70 transition border-b border-gray-100">
                     <td class="py-3 px-6 font-mono text-xs font-semibold text-blue-600">${esc(member.gid)}</td>
                     <td class="py-3 px-6 font-medium text-stone-900">${esc(member.name)}</td>
-                    <td class="py-3 px-6 text-stone-500 text-xs">${esc(member.email)}</td>
-                    <td class="py-3 px-6 text-stone-500 text-xs">${esc(member.contact)}</td>
+                    <td class="py-3 px-6 text-stone-500 text-xs">${emailCell}</td>
+                    <td class="py-3 px-6 text-stone-500 text-xs">${contactCell}</td>
                     <td class="py-3 px-6">${roleBadge}</td>
                     <td class="py-3 px-6 text-stone-700 text-xs font-medium">${esc(member.department)} Dept</td>
                     <td class="py-3 px-6">${statusBadge}</td>
@@ -441,6 +462,16 @@
         document.getElementById('admin-modal').classList.remove('hidden');
     }
 
+    document.querySelectorAll('[data-toggle-pw]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const inp = document.getElementById(btn.dataset.togglePw);
+            if (!inp) return;
+            const show = inp.type === 'password';
+            inp.type = show ? 'text' : 'password';
+            btn.textContent = show ? 'Hide' : 'Show';
+        });
+    });
+
     document.getElementById('admin-form').addEventListener('submit', async function(e) {
         e.preventDefault();
 
@@ -451,6 +482,11 @@
         const email = document.getElementById('admin-email').value.trim().toLowerCase();
         if (!email.endsWith('@gssintl.biz')) {
             return alert("Error: Official email must end with '@gssintl.biz'");
+        }
+        const contactVal = document.getElementById('admin-tel').value.trim();
+        const contactDigits = contactVal.replace(/[^0-9]/g, '');
+        if (!/^\+?[0-9\s\-()]{9,20}$/.test(contactVal) || contactDigits.length < 9 || contactDigits.length > 15) {
+            return alert("Error: Please enter a valid contact number (e.g. 07XXXXXXXX).");
         }
 
         const password = document.getElementById('admin-password').value;
@@ -635,6 +671,7 @@
         updateDashboard();
     });
 </script>
+    <script src="lms-calls.js?v=1"></script>
     <script src="lms-lang.js?v=4"></script>
 </body>
 </html>
