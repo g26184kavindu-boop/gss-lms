@@ -172,343 +172,181 @@
     ];
     return all.filter(m => m[3].includes(role));
   }
-
-  function ensureMobileDrawerCss() {
-    if (!document.head || document.getElementById('gss-mobile-drawer-css')) return;
-    const st = document.createElement('style');
-    st.id = 'gss-mobile-drawer-css';
-    st.textContent = `
-      #gss-mobile-topbar, #gss-drawer-close { display: none; }
-      #gss-mobile-backdrop {
-        display: block;
-        position: fixed;
-        inset: 0;
-        z-index: 70;
-        background: rgba(2, 6, 23, 0.56);
-        backdrop-filter: blur(4px);
-        -webkit-backdrop-filter: blur(4px);
-        opacity: 0;
-        pointer-events: none;
-        transition: opacity 0.24s ease;
-      }
-      body.gss-drawer-open #gss-mobile-backdrop {
-        opacity: 1;
-        pointer-events: auto;
-      }
-      body.gss-drawer-open {
-        overflow: hidden !important;
-      }
-      #gss-drawer-close {
-        position: absolute;
-        top: 16px;
-        right: 12px;
-        width: 34px;
-        height: 34px;
-        align-items: center;
-        justify-content: center;
-        border-radius: 10px;
-        border: 1px solid rgba(148, 163, 184, 0.35);
-        background: rgba(241, 245, 249, 0.9);
-        color: #334155;
-        cursor: pointer;
-        z-index: 5;
-      }
-      body.glass-theme #gss-drawer-close {
-        background: rgba(255, 255, 255, 0.1);
-        border-color: rgba(126, 224, 220, 0.3);
-        color: #e2e8f0;
-      }
-      body.gss-has-drawer.gss-drawer-open #gss-drawer-close {
-        display: inline-flex;
-      }
-      /* Desktop & large tablet (>= 1024px): clean icon rail + click-to-open Drawer (no accidental hover overlap) */
-      @media (min-width: 1024px) {
-        #gss-desktop-menu-btn {
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          width: 44px;
-          height: 40px;
-          margin: 0 auto 14px auto;
-          border-radius: 12px;
-          border: 1px solid rgba(148, 163, 184, 0.35);
-          background: rgba(241, 245, 249, 0.9);
-          color: #0f172a;
-          cursor: pointer;
-          flex-shrink: 0;
-          transition: background 0.18s ease, border-color 0.18s ease;
-        }
-        body.glass-theme #gss-desktop-menu-btn {
-          background: rgba(71, 181, 178, 0.18);
-          border-color: rgba(126, 224, 220, 0.36);
-          color: #9be8e4;
-        }
-        #gss-desktop-menu-btn:hover {
-          background: rgba(71, 181, 178, 0.3);
-        }
-        body.gss-has-drawer aside.fixed {
-          width: 5rem !important;
-          transition: width 0.24s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease !important;
-          z-index: 80 !important;
-        }
-        body.gss-has-drawer:not(.gss-drawer-open) aside.fixed .opacity-0 {
-          opacity: 0 !important;
-          pointer-events: none !important;
-        }
-        body.gss-has-drawer:not(.gss-drawer-open) aside.fixed > div > div:first-of-type {
-          justify-content: center;
-        }
-        body.gss-has-drawer:not(.gss-drawer-open) aside.fixed > div > div:first-of-type span {
-          display: none !important;
-        }
-        body.gss-has-drawer:not(.gss-drawer-open) aside.fixed nav a {
-          justify-content: center;
-          padding-left: 0.5rem;
-          padding-right: 0.5rem;
-        }
-        body.gss-has-drawer:not(.gss-drawer-open) aside.fixed nav a span {
-          display: none !important;
-        }
-        body.gss-has-drawer.gss-drawer-open aside.fixed {
-          width: 17.5rem !important;
-        }
-        body.gss-has-drawer.gss-drawer-open.glass-theme aside.fixed {
-          background: rgba(10, 18, 29, 0.95) !important;
-          border-color: rgba(126, 224, 220, 0.28) !important;
-          box-shadow: 18px 0 48px rgba(2, 6, 23, 0.58) !important;
-        }
-        body.gss-has-drawer.gss-drawer-open aside.fixed .opacity-0 {
-          opacity: 1 !important;
-          pointer-events: auto !important;
-        }
-        body.gss-has-drawer.gss-drawer-open #gss-desktop-menu-btn {
-          display: none !important;
-        }
-      }
-      /* Mobile & small tablet (< 1024px): fixed top bar + slide-in Drawer */
-      @media (max-width: 1023px) {
-        #gss-desktop-menu-btn { display: none !important; }
-        #gss-mobile-topbar {
-          display: flex;
-          position: fixed;
-          top: 0;
-          left: 0;
-          right: 0;
-          height: 56px;
-          padding: 0 14px;
-          align-items: center;
-          justify-content: space-between;
-          gap: 10px;
-          z-index: 60;
-          background: rgba(255, 255, 255, 0.94);
-          backdrop-filter: blur(18px) saturate(135%);
-          -webkit-backdrop-filter: blur(18px) saturate(135%);
-          border-bottom: 1px solid rgba(203, 213, 225, 0.7);
-          box-shadow: 0 4px 18px rgba(15, 23, 42, 0.08);
-        }
-        body.glass-theme #gss-mobile-topbar {
-          background: rgba(12, 19, 30, 0.8);
-          border-bottom: 1px solid rgba(126, 224, 220, 0.24);
-          box-shadow: 0 8px 26px rgba(4, 10, 20, 0.36);
-          color: #f1f5f9;
-        }
-        #gss-mobile-menu-btn {
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          width: 40px;
-          height: 40px;
-          border-radius: 10px;
-          border: 1px solid rgba(148, 163, 184, 0.35);
-          background: rgba(241, 245, 249, 0.9);
-          color: #0f172a;
-          cursor: pointer;
-          flex-shrink: 0;
-          -webkit-tap-highlight-color: transparent;
-        }
-        body.glass-theme #gss-mobile-menu-btn {
-          background: rgba(71, 181, 178, 0.18);
-          border-color: rgba(126, 224, 220, 0.38);
-          color: #e2f5f4;
-        }
-        #gss-mobile-brand {
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          min-width: 0;
-          flex: 1;
-        }
-        #gss-mobile-brand img {
-          width: 30px;
-          height: 30px;
-          object-fit: contain;
-          border-radius: 8px;
-          background: rgba(255, 255, 255, 0.96);
-          padding: 2px;
-          flex-shrink: 0;
-        }
-        #gss-mobile-brand span {
-          font-weight: 700;
-          font-size: 15px;
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
-          color: #0f172a;
-        }
-        body.glass-theme #gss-mobile-brand span {
-          color: #f8fafc;
-        }
-        #gss-mobile-role-badge {
-          font-size: 10px;
-          font-weight: 700;
-          letter-spacing: 0.03em;
-          text-transform: uppercase;
-          padding: 4px 9px;
-          border-radius: 9999px;
-          background: rgba(59, 130, 246, 0.12);
-          color: #1d4ed8;
-          border: 1px solid rgba(59, 130, 246, 0.25);
-          white-space: nowrap;
-          flex-shrink: 0;
-        }
-        body.glass-theme #gss-mobile-role-badge {
-          background: rgba(71, 181, 178, 0.2);
-          color: #8eeae6;
-          border-color: rgba(126, 224, 220, 0.36);
-        }
-        body.gss-has-drawer aside.fixed {
-          position: fixed !important;
-          left: 0 !important;
-          top: 0 !important;
-          bottom: 0 !important;
-          height: 100vh !important;
-          height: 100dvh !important;
-          width: 17.5rem !important;
-          max-width: 84vw !important;
-          border-radius: 0 1.25rem 1.25rem 0 !important;
-          z-index: 80 !important;
-          padding: 18px 16px !important;
-          transform: translateX(-105%);
-          transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1) !important;
-          overflow: hidden;
-        }
-        body.gss-has-drawer.glass-theme aside.fixed {
-          background: rgba(10, 18, 29, 0.95) !important;
-          border-right: 1px solid rgba(126, 224, 220, 0.24) !important;
-          box-shadow: 16px 0 44px rgba(2, 6, 23, 0.58) !important;
-        }
-        body.gss-has-drawer.gss-drawer-open aside.fixed {
-          transform: translateX(0) !important;
-        }
-        body.gss-has-drawer aside.fixed .opacity-0 {
-          opacity: 1 !important;
-          pointer-events: auto !important;
-        }
-        body.gss-has-drawer .ml-20,
-        body.glass-theme.gss-has-drawer .ml-20 {
-          margin-left: 0 !important;
-          width: 100% !important;
-          max-width: 100vw !important;
-          padding-top: 4.5rem !important;
-          padding-left: 1rem !important;
-          padding-right: 1rem !important;
-          padding-bottom: 1.5rem !important;
-        }
-      }
-    `;
-    document.head.appendChild(st);
+  /* ---- Unified Drawer Sidebar (Desktop >= 1024px + Mobile/Tablet < 1024px) ---- */
+  const DRAWER_BP = 1024;
+  function getDrawerElements() {
+    return {
+      aside: document.querySelector('aside.fixed'),
+      backdrop: document.getElementById('gss-mobile-backdrop'),
+      topbar: document.getElementById('gss-mobile-topbar'),
+      desktopBtn: document.getElementById('gss-desktop-menu-btn'),
+      closeBtn: document.getElementById('gss-drawer-close')
+    };
   }
-  function getMobileRoleLabel(s) {
+  function isDrawerOpen() {
+    return document.body.classList.contains('gss-drawer-open');
+  }
+  function openMobileDrawer() {
+    const { aside, desktopBtn } = getDrawerElements();
+    if (!aside) return;
+    document.body.classList.add('gss-drawer-open');
+    aside.setAttribute('aria-expanded', 'true');
+    if (desktopBtn) desktopBtn.setAttribute('aria-expanded', 'true');
+  }
+  function closeMobileDrawer() {
+    const { aside, desktopBtn } = getDrawerElements();
+    document.body.classList.remove('gss-drawer-open');
+    if (aside) aside.setAttribute('aria-expanded', 'false');
+    if (desktopBtn) desktopBtn.setAttribute('aria-expanded', 'false');
+  }
+  function toggleMobileDrawer() {
+    if (isDrawerOpen()) closeMobileDrawer(); else openMobileDrawer();
+  }
+  function getRoleBadgeText(s) {
     if (!s) return '';
-    if (s.role === 'super_admin') {
-      const dept = s.user?.department;
-      return (!dept || dept === 'General' || dept === 'All') ? 'General Admin' : String(dept) + ' Head';
-    }
-    if (s.role === 'admin') return 'Trainer';
+    if (s.role === 'super_admin') return t('superDash');
+    if (s.role === 'admin') return s.user && s.user.is_general_admin ? 'General Admin' : 'Trainer';
     return 'QAT';
   }
-  function setMobileDrawerOpen(open) {
-    const isOpen = Boolean(open);
-    document.body.classList.toggle('gss-drawer-open', isOpen);
-    const mBtn = document.getElementById('gss-mobile-menu-btn');
-    const dBtn = document.getElementById('gss-desktop-menu-btn');
-    if (mBtn) mBtn.setAttribute('aria-expanded', String(isOpen));
-    if (dBtn) dBtn.setAttribute('aria-expanded', String(isOpen));
+  function injectDrawerStyles() {
+    if (!document.head || document.getElementById('gss-mobile-drawer-css')) return;
+    const style = document.createElement('style');
+    style.id = 'gss-mobile-drawer-css';
+    style.textContent = [
+      '#gss-mobile-backdrop{position:fixed;inset:0;z-index:70;background:rgba(3,8,16,0.56);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);opacity:0;pointer-events:none;transition:opacity 0.25s ease;}',
+      'body.gss-drawer-open #gss-mobile-backdrop{opacity:1;pointer-events:auto;}',
+      '#gss-mobile-topbar{display:none;position:fixed;top:0;left:0;right:0;height:56px;z-index:60;padding:0 12px;align-items:center;justify-content:space-between;gap:10px;background:rgba(11,18,30,0.84);backdrop-filter:blur(18px) saturate(140%);-webkit-backdrop-filter:blur(18px) saturate(140%);border-bottom:1px solid rgba(255,255,255,0.16);box-shadow:0 8px 24px rgba(4,10,20,0.34);}',
+      '#gss-mobile-topbar .gss-tb-left{display:flex;align-items:center;gap:10px;min-width:0;}',
+      '#gss-mobile-topbar .gss-tb-menu{width:38px;height:38px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;color:rgba(240,250,252,0.96);background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.16);cursor:pointer;flex-shrink:0;transition:background 0.2s ease,border-color 0.2s ease;}',
+      '#gss-mobile-topbar .gss-tb-menu:hover,#gss-mobile-topbar .gss-tb-menu:active{background:rgba(71,181,178,0.24);border-color:rgba(126,224,220,0.45);}',
+      '#gss-mobile-topbar .gss-tb-logo{height:32px;width:32px;object-fit:contain;border-radius:8px;background:rgba(255,255,255,0.96);padding:2px;flex-shrink:0;}',
+      '#gss-mobile-topbar .gss-tb-title{font-weight:700;font-size:0.98rem;color:#fff;white-space:nowrap;letter-spacing:-0.01em;}',
+      '#gss-mobile-topbar .gss-tb-badge{font-size:0.68rem;font-weight:600;color:#8eeae6;background:rgba(71,181,178,0.2);border:1px solid rgba(126,224,220,0.35);padding:4px 9px;border-radius:9999px;white-space:nowrap;flex-shrink:0;}',
+      '#gss-desktop-menu-btn{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;margin:0 auto;border-radius:12px;color:rgba(240,250,252,0.94);background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.16);cursor:pointer;flex-shrink:0;transition:background 0.2s ease,border-color 0.2s ease,color 0.2s ease,transform 0.15s ease;}',
+      '#gss-desktop-menu-btn:hover{background:rgba(71,181,178,0.24);border-color:rgba(126,224,220,0.45);color:#fff;}',
+      '#gss-desktop-menu-btn:active{transform:scale(0.95);}',
+      '#gss-drawer-close{display:none;width:34px;height:34px;border-radius:10px;align-items:center;justify-content:center;color:rgba(226,238,246,0.9);background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.16);cursor:pointer;flex-shrink:0;margin-left:auto!important;transition:background 0.2s ease,border-color 0.2s ease,color 0.2s ease;}',
+      '#gss-drawer-close:hover{background:rgba(244,63,94,0.22);border-color:rgba(253,164,175,0.45);color:#fecdd3;}',
+      'body.gss-has-drawer aside.fixed > .gss-sidebar-main{display:flex!important;flex-direction:column!important;gap:0.75rem!important;}',
+      'body.gss-has-drawer aside.fixed > .gss-sidebar-main > *{margin-top:0!important;margin-bottom:0!important;}',
+      'body.gss-has-drawer #sidebar-nav{border-top:1px solid rgba(255,255,255,0.12);padding-top:0.75rem;}',
+      'body.gss-has-drawer aside.fixed{z-index:80!important;transition:width 0.26s cubic-bezier(0.22,1,0.36,1),transform 0.28s cubic-bezier(0.22,1,0.36,1),box-shadow 0.25s ease!important;}',
+      'body.gss-has-drawer.gss-drawer-open{overflow:hidden;}',
+      'body.gss-has-drawer.gss-drawer-open aside.fixed{width:17.5rem!important;max-width:84vw!important;box-shadow:0 24px 64px rgba(0,0,0,0.58),inset 0 1px 0 rgba(255,255,255,0.22)!important;background:rgba(11,18,30,0.94)!important;}',
+      'body.gss-has-drawer.gss-drawer-open #gss-drawer-close{display:inline-flex;}',
+      'body.gss-has-drawer.gss-drawer-open #gss-desktop-menu-btn{display:none!important;}',
+      'body.gss-has-drawer.gss-drawer-open aside.fixed .gss-sidebar-logo-row{justify-content:flex-start!important;}',
+      'body.gss-has-drawer.gss-drawer-open aside.fixed .gss-sidebar-logo-row > span,body.gss-has-drawer.gss-drawer-open #sidebar-nav a > span,body.gss-has-drawer.gss-drawer-open aside.fixed .gss-sidebar-footer{opacity:1!important;display:block!important;}',
+      'body.gss-has-drawer.gss-drawer-open #sidebar-nav a{justify-content:flex-start!important;padding-left:0.75rem!important;padding-right:0.75rem!important;}',
+      'body.gss-has-drawer.gss-drawer-open #sidebar-nav a > span{margin-left:0.9rem!important;}',
+      '@media (min-width:1024px){',
+      '  body.gss-has-drawer:not(.gss-drawer-open) aside.fixed{width:5rem!important;padding-left:0.65rem!important;padding-right:0.65rem!important;}',
+      '  body.gss-has-drawer:not(.gss-drawer-open) aside.fixed .gss-sidebar-logo-row{justify-content:center!important;gap:0!important;}',
+      '  body.gss-has-drawer:not(.gss-drawer-open) aside.fixed .gss-sidebar-logo-row > span{display:none!important;}',
+      '  body.gss-has-drawer:not(.gss-drawer-open) aside.fixed .gss-sidebar-logo-row > *{margin-left:0!important;margin-right:0!important;}',
+      '  body.gss-has-drawer:not(.gss-drawer-open) aside.fixed .gss-sidebar-footer{opacity:0!important;display:none!important;}',
+      '  body.gss-has-drawer:not(.gss-drawer-open) #sidebar-nav a{justify-content:center!important;padding-left:0!important;padding-right:0!important;}',
+      '  body.gss-has-drawer:not(.gss-drawer-open) #sidebar-nav a > span{display:none!important;opacity:0!important;}',
+      '  body.gss-has-drawer:not(.gss-drawer-open) #sidebar-nav a > svg{margin:0!important;}',
+      '}',
+      '@media (max-width:1023px){',
+      '  body.gss-has-drawer #gss-mobile-topbar{display:flex;}',
+      '  body.gss-has-drawer #gss-desktop-menu-btn{display:none!important;}',
+      '  body.gss-has-drawer aside.fixed{top:8px!important;bottom:8px!important;left:8px!important;height:calc(100dvh - 16px)!important;width:min(17.5rem,84vw)!important;transform:translateX(calc(-100% - 24px))!important;pointer-events:none;}',
+      '  body.gss-has-drawer.gss-drawer-open aside.fixed{transform:translateX(0)!important;pointer-events:auto;}',
+      '  body.gss-has-drawer .ml-20{margin-left:0!important;padding-top:4.5rem!important;padding-left:0.9rem!important;padding-right:0.9rem!important;padding-bottom:1.5rem!important;}',
+      '  body.gss-has-drawer #sidebar-nav a{justify-content:flex-start!important;}',
+      '  body.gss-has-drawer #sidebar-nav a > span{opacity:1!important;display:block!important;}',
+      '  body.gss-has-drawer aside.fixed .gss-sidebar-logo-row > span,body.gss-has-drawer aside.fixed .gss-sidebar-footer{opacity:1!important;display:block!important;}',
+      '}'
+    ].join('\n');
+    document.head.appendChild(style);
   }
-  function openMobileDrawer() { setMobileDrawerOpen(true); }
-  function closeMobileDrawer() { setMobileDrawerOpen(false); }
-  function toggleMobileDrawer() { setMobileDrawerOpen(!document.body.classList.contains('gss-drawer-open')); }
-  function initMobileDrawer(s) {
+  function initDrawerSidebar() {
+    const aside = document.querySelector('aside.fixed');
     const nav = document.getElementById('sidebar-nav');
-    const aside = nav ? nav.closest('aside') : null;
-    if (!aside || !nav || !document.body) return;
-    ensureMobileDrawerCss();
+    if (!aside || !nav) return;
+    const s = getSession();
     document.body.classList.add('gss-has-drawer');
-    aside.classList.remove('hover:w-64');
+    injectDrawerStyles();
 
-    if (!document.getElementById('gss-mobile-topbar')) {
-      const bar = document.createElement('div');
-      bar.id = 'gss-mobile-topbar';
-      bar.className = 'fixed';
-      bar.innerHTML = `
-        <button type="button" id="gss-mobile-menu-btn" aria-label="Open menu" aria-expanded="false">
-          <svg width="22" height="22" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 6h16M4 12h16M4 18h16"/>
-          </svg>
-        </button>
-        <div id="gss-mobile-brand">
-          <img src="gsspicture.jpg" alt="GSS Logo">
-          <span>GSS LMS</span>
-        </div>
-        <span id="gss-mobile-role-badge"></span>
-      `;
-      document.body.insertBefore(bar, document.body.firstChild);
-      bar.querySelector('#gss-mobile-menu-btn').addEventListener('click', toggleMobileDrawer);
-    }
-    const badge = document.getElementById('gss-mobile-role-badge');
-    if (badge) badge.textContent = getMobileRoleLabel(s);
+    aside.classList.remove('hover:w-64', 'group');
 
-    if (!document.getElementById('gss-desktop-menu-btn')) {
-      const dBtn = document.createElement('button');
-      dBtn.id = 'gss-desktop-menu-btn';
-      dBtn.type = 'button';
-      dBtn.title = 'Open Menu';
-      dBtn.setAttribute('aria-label', 'Open menu');
-      dBtn.setAttribute('aria-expanded', 'false');
-      dBtn.innerHTML = `<svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 6h16M4 12h16M4 18h16"/></svg>`;
-      dBtn.addEventListener('click', toggleMobileDrawer);
-      aside.insertBefore(dBtn, aside.firstChild);
-    }
+    const mainWrap = nav.parentElement;
+    if (mainWrap && mainWrap !== aside) mainWrap.classList.add('gss-sidebar-main');
+    const logoImg = aside.querySelector('img[src*="gsspicture"]');
+    const logoRow = logoImg ? logoImg.parentElement : (mainWrap ? mainWrap.firstElementChild : null);
+    if (logoRow && logoRow !== nav) logoRow.classList.add('gss-sidebar-logo-row');
+    Array.from(aside.children).forEach(ch => {
+      if (ch !== mainWrap) ch.classList.add('gss-sidebar-footer');
+    });
 
     if (!document.getElementById('gss-mobile-backdrop')) {
-      const bd = document.createElement('div');
-      bd.id = 'gss-mobile-backdrop';
-      bd.className = 'fixed';
-      bd.setAttribute('aria-hidden', 'true');
-      bd.addEventListener('click', closeMobileDrawer);
-      document.body.appendChild(bd);
+      const backdrop = document.createElement('div');
+      backdrop.id = 'gss-mobile-backdrop';
+      backdrop.className = 'fixed';
+      backdrop.setAttribute('aria-hidden', 'true');
+      backdrop.addEventListener('click', closeMobileDrawer);
+      document.body.appendChild(backdrop);
     }
 
-    if (!document.getElementById('gss-drawer-close')) {
+    if (!document.getElementById('gss-mobile-topbar')) {
+      const topbar = document.createElement('header');
+      topbar.id = 'gss-mobile-topbar';
+      topbar.className = 'fixed';
+      const badge = getRoleBadgeText(s);
+      topbar.innerHTML =
+        '<div class="gss-tb-left">' +
+          '<button type="button" class="gss-tb-menu" aria-label="Open menu">' +
+            '<svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>' +
+          '</button>' +
+          '<img src="gsspicture.jpg" alt="GSS Logo" class="gss-tb-logo">' +
+          '<span class="gss-tb-title">GSS LMS</span>' +
+        '</div>' +
+        (badge ? '<span class="gss-tb-badge">' + esc(badge) + '</span>' : '');
+      topbar.querySelector('.gss-tb-menu').addEventListener('click', toggleMobileDrawer);
+      document.body.appendChild(topbar);
+    }
+
+    if (!document.getElementById('gss-desktop-menu-btn')) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = 'gss-desktop-menu-btn';
+      btn.setAttribute('aria-label', 'Open menu');
+      btn.setAttribute('aria-expanded', 'false');
+      btn.title = 'Open Menu';
+      btn.innerHTML = '<svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>';
+      btn.addEventListener('click', toggleMobileDrawer);
+      if (logoRow && logoRow.parentNode === mainWrap) {
+        logoRow.insertAdjacentElement('afterend', btn);
+      } else if (nav.parentNode) {
+        nav.parentNode.insertBefore(btn, nav);
+      } else {
+        aside.prepend(btn);
+      }
+    }
+
+    if (logoRow && !document.getElementById('gss-drawer-close')) {
       const closeBtn = document.createElement('button');
-      closeBtn.id = 'gss-drawer-close';
       closeBtn.type = 'button';
+      closeBtn.id = 'gss-drawer-close';
       closeBtn.setAttribute('aria-label', 'Close menu');
-      closeBtn.innerHTML = `<svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M6 18L18 6M6 6l12 12"/></svg>`;
+      closeBtn.title = 'Close Menu';
+      closeBtn.innerHTML = '<svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>';
       closeBtn.addEventListener('click', closeMobileDrawer);
-      aside.appendChild(closeBtn);
+      logoRow.appendChild(closeBtn);
     }
 
-    if (!window._gssDrawerBound) {
-      window._gssDrawerBound = true;
-      let lastIsDesktop = window.innerWidth >= 1024;
+    if (!document.body.dataset.gssDrawerKeysBound) {
+      document.body.dataset.gssDrawerKeysBound = '1';
+      let wasDesktop = window.innerWidth >= DRAWER_BP;
       document.addEventListener('keydown', e => {
-        if (e.key === 'Escape' && document.body.classList.contains('gss-drawer-open')) closeMobileDrawer();
+        if (e.key === 'Escape' && isDrawerOpen()) closeMobileDrawer();
       });
       window.addEventListener('resize', () => {
-        const nowIsDesktop = window.innerWidth >= 1024;
-        if (nowIsDesktop !== lastIsDesktop) {
-          lastIsDesktop = nowIsDesktop;
+        const nowDesktop = window.innerWidth >= DRAWER_BP;
+        if (nowDesktop !== wasDesktop) {
+          wasDesktop = nowDesktop;
           closeMobileDrawer();
         }
       });
@@ -519,7 +357,7 @@
     if (!s || !nav) return;
     const here = location.pathname.split('/').pop().toLowerCase();
     const svg = d => `<svg class="w-6 h-6 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="${d}"/></svg>`;
-    const label = txt => `<span class="font-medium text-sm opacity-0 group-hover:opacity-100 transition-opacity duration-300 whitespace-nowrap">${esc(txt)}</span>`;
+    const label = txt => `<span class="font-medium text-sm transition-opacity duration-200 whitespace-nowrap">${esc(txt)}</span>`;
     const row = (attrs, icon, txt, cls) => `<a ${attrs} title="${esc(txt)}" class="flex items-center space-x-4 p-2.5 rounded-lg transition cursor-pointer ${cls}">${svg(icon)}${label(txt)}</a>`;
     let html = menuFor(s.role).map(([href, key, icon]) => row(`href="${href}"`, icon, t(key), href.toLowerCase() === here ? 'gss-nav-active' : 'gss-nav-link')).join('');
     html += (opts.extra || []).map((x, i) => row(`data-extra="${i}"`, x.icon, x.label, 'gss-nav-link')).join('');
@@ -527,12 +365,10 @@
     html += row('data-act="logout"', I.out, t('logout'), 'gss-nav-logout');
     nav.innerHTML = html;
     nav._lmsExtra = opts.extra || [];
-    initMobileDrawer(s);
     if (!nav.dataset.lmsBound) {
       nav.dataset.lmsBound = '1';
       nav.addEventListener('click', e => {
         const a = e.target.closest('a'); if (!a) return;
-        closeMobileDrawer();
         if (a.dataset.act === 'logout') { e.preventDefault(); logout(); }
         if (a.dataset.act === 'lang') {
           e.preventDefault();
@@ -540,8 +376,10 @@
           else { localStorage.setItem('lms_lang', getLang() === 'en' ? 'si' : 'en'); location.reload(); }
         }
         if (a.dataset.extra !== undefined && nav._lmsExtra[a.dataset.extra]) { e.preventDefault(); nav._lmsExtra[a.dataset.extra].onClick(); }
+        if (isDrawerOpen()) closeMobileDrawer();
       });
     }
+    initDrawerSidebar();
   }
   function postgrestVal(v) {
     const cleaned = String(v ?? '').trim();
@@ -616,8 +454,9 @@
   const round2 = n => Math.round(n * 100) / 100;
   window.LMS = {
     config: { driveApiKey: '' },
-    getSession, hasRole, atLeast, guard, logout, startPresence, stopPresence, kick, renderSidebar, openMobileDrawer, closeMobileDrawer, toggleMobileDrawer, t, getLang, esc, round2,
+    getSession, hasRole, atLeast, guard, logout, startPresence, stopPresence, kick, renderSidebar, t, getLang, esc, round2,
     postgrestVal, purgeOrphanedDataForFreshAccount, cleanupAccountResidue, parseAnswerMap, parseBreakdown, resolveOptionKey,
+    openMobileDrawer, closeMobileDrawer, toggleMobileDrawer,
     HOME, LEVEL,
     get db() { return this._db || (this._db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)); }
   };
@@ -687,6 +526,7 @@
           }
         }
       }
+      initDrawerSidebar();
     } catch (err) { console.warn('glass theme error:', err); }
   }
   ensureStylesheet();
