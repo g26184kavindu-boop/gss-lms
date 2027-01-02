@@ -172,6 +172,262 @@
     ];
     return all.filter(m => m[3].includes(role));
   }
+
+  function ensureMobileDrawerCss() {
+    if (!document.head || document.getElementById('gss-mobile-drawer-css')) return;
+    const st = document.createElement('style');
+    st.id = 'gss-mobile-drawer-css';
+    st.textContent = `
+      #gss-mobile-topbar, #gss-mobile-backdrop, #gss-drawer-close { display: none; }
+      @media (max-width: 767px) {
+        #gss-mobile-topbar {
+          display: flex;
+          position: fixed;
+          top: 0;
+          left: 0;
+          right: 0;
+          height: 56px;
+          padding: 0 14px;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+          z-index: 60;
+          background: rgba(255, 255, 255, 0.94);
+          backdrop-filter: blur(18px) saturate(135%);
+          -webkit-backdrop-filter: blur(18px) saturate(135%);
+          border-bottom: 1px solid rgba(203, 213, 225, 0.7);
+          box-shadow: 0 4px 18px rgba(15, 23, 42, 0.08);
+        }
+        body.glass-theme #gss-mobile-topbar {
+          background: rgba(12, 19, 30, 0.78);
+          border-bottom: 1px solid rgba(126, 224, 220, 0.22);
+          box-shadow: 0 8px 26px rgba(4, 10, 20, 0.36);
+          color: #f1f5f9;
+        }
+        #gss-mobile-menu-btn {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 40px;
+          height: 40px;
+          border-radius: 10px;
+          border: 1px solid rgba(148, 163, 184, 0.35);
+          background: rgba(241, 245, 249, 0.9);
+          color: #0f172a;
+          cursor: pointer;
+          flex-shrink: 0;
+          -webkit-tap-highlight-color: transparent;
+        }
+        body.glass-theme #gss-mobile-menu-btn {
+          background: rgba(71, 181, 178, 0.16);
+          border-color: rgba(126, 224, 220, 0.36);
+          color: #e2f5f4;
+        }
+        #gss-mobile-brand {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          min-width: 0;
+          flex: 1;
+        }
+        #gss-mobile-brand img {
+          width: 30px;
+          height: 30px;
+          object-fit: contain;
+          border-radius: 8px;
+          background: rgba(255, 255, 255, 0.96);
+          padding: 2px;
+          flex-shrink: 0;
+        }
+        #gss-mobile-brand span {
+          font-weight: 700;
+          font-size: 15px;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          color: #0f172a;
+        }
+        body.glass-theme #gss-mobile-brand span {
+          color: #f8fafc;
+        }
+        #gss-mobile-role-badge {
+          font-size: 10px;
+          font-weight: 700;
+          letter-spacing: 0.03em;
+          text-transform: uppercase;
+          padding: 4px 9px;
+          border-radius: 9999px;
+          background: rgba(59, 130, 246, 0.12);
+          color: #1d4ed8;
+          border: 1px solid rgba(59, 130, 246, 0.25);
+          white-space: nowrap;
+          flex-shrink: 0;
+        }
+        body.glass-theme #gss-mobile-role-badge {
+          background: rgba(71, 181, 178, 0.2);
+          color: #8eeae6;
+          border-color: rgba(126, 224, 220, 0.36);
+        }
+        #gss-mobile-backdrop {
+          display: block;
+          position: fixed;
+          inset: 0;
+          z-index: 70;
+          background: rgba(2, 6, 23, 0.56);
+          backdrop-filter: blur(4px);
+          -webkit-backdrop-filter: blur(4px);
+          opacity: 0;
+          pointer-events: none;
+          transition: opacity 0.24s ease;
+        }
+        body.gss-drawer-open #gss-mobile-backdrop {
+          opacity: 1;
+          pointer-events: auto;
+        }
+        body.gss-has-drawer aside.fixed {
+          position: fixed !important;
+          left: 0 !important;
+          top: 0 !important;
+          bottom: 0 !important;
+          height: 100vh !important;
+          height: 100dvh !important;
+          width: 17.5rem !important;
+          max-width: 84vw !important;
+          border-radius: 0 1.25rem 1.25rem 0 !important;
+          z-index: 80 !important;
+          padding: 18px 16px !important;
+          transform: translateX(-105%);
+          transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1) !important;
+          overflow: hidden;
+        }
+        body.gss-has-drawer.glass-theme aside.fixed {
+          background: rgba(10, 18, 29, 0.94) !important;
+          border-right: 1px solid rgba(126, 224, 220, 0.24) !important;
+          box-shadow: 16px 0 44px rgba(2, 6, 23, 0.55) !important;
+        }
+        body.gss-has-drawer.gss-drawer-open aside.fixed {
+          transform: translateX(0) !important;
+        }
+        body.gss-has-drawer aside.fixed .opacity-0 {
+          opacity: 1 !important;
+        }
+        body.gss-has-drawer aside.fixed .w-20 {
+          width: 17.5rem !important;
+        }
+        body.gss-has-drawer #gss-drawer-close {
+          display: inline-flex;
+          position: absolute;
+          top: 16px;
+          right: 12px;
+          width: 34px;
+          height: 34px;
+          align-items: center;
+          justify-content: center;
+          border-radius: 10px;
+          border: 1px solid rgba(148, 163, 184, 0.3);
+          background: rgba(241, 245, 249, 0.85);
+          color: #334155;
+          cursor: pointer;
+          z-index: 5;
+        }
+        body.glass-theme.gss-has-drawer #gss-drawer-close {
+          background: rgba(255, 255, 255, 0.08);
+          border-color: rgba(126, 224, 220, 0.28);
+          color: #e2e8f0;
+        }
+        body.gss-has-drawer .ml-20,
+        body.glass-theme.gss-has-drawer .ml-20 {
+          margin-left: 0 !important;
+          width: 100% !important;
+          max-width: 100vw !important;
+          padding-top: 4.5rem !important;
+          padding-left: 1rem !important;
+          padding-right: 1rem !important;
+          padding-bottom: 1.5rem !important;
+        }
+        body.gss-drawer-open {
+          overflow: hidden !important;
+        }
+      }
+    `;
+    document.head.appendChild(st);
+  }
+  function getMobileRoleLabel(s) {
+    if (!s) return '';
+    if (s.role === 'super_admin') {
+      const dept = s.user?.department;
+      return (!dept || dept === 'General' || dept === 'All') ? 'General Admin' : String(dept) + ' Head';
+    }
+    if (s.role === 'admin') return 'Trainer';
+    return 'QAT';
+  }
+  function setMobileDrawerOpen(open) {
+    const isOpen = Boolean(open) && window.innerWidth < 768;
+    document.body.classList.toggle('gss-drawer-open', isOpen);
+    const btn = document.getElementById('gss-mobile-menu-btn');
+    if (btn) btn.setAttribute('aria-expanded', String(isOpen));
+  }
+  function openMobileDrawer() { setMobileDrawerOpen(true); }
+  function closeMobileDrawer() { setMobileDrawerOpen(false); }
+  function toggleMobileDrawer() { setMobileDrawerOpen(!document.body.classList.contains('gss-drawer-open')); }
+  function initMobileDrawer(s) {
+    const nav = document.getElementById('sidebar-nav');
+    const aside = nav ? nav.closest('aside') : null;
+    if (!aside || !nav || !document.body) return;
+    ensureMobileDrawerCss();
+    document.body.classList.add('gss-has-drawer');
+
+    if (!document.getElementById('gss-mobile-topbar')) {
+      const bar = document.createElement('div');
+      bar.id = 'gss-mobile-topbar';
+      bar.className = 'fixed';
+      bar.innerHTML = `
+        <button type="button" id="gss-mobile-menu-btn" aria-label="Open menu" aria-expanded="false">
+          <svg width="22" height="22" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 6h16M4 12h16M4 18h16"/>
+          </svg>
+        </button>
+        <div id="gss-mobile-brand">
+          <img src="gsspicture.jpg" alt="GSS Logo">
+          <span>GSS LMS</span>
+        </div>
+        <span id="gss-mobile-role-badge"></span>
+      `;
+      document.body.insertBefore(bar, document.body.firstChild);
+      bar.querySelector('#gss-mobile-menu-btn').addEventListener('click', toggleMobileDrawer);
+    }
+    const badge = document.getElementById('gss-mobile-role-badge');
+    if (badge) badge.textContent = getMobileRoleLabel(s);
+
+    if (!document.getElementById('gss-mobile-backdrop')) {
+      const bd = document.createElement('div');
+      bd.id = 'gss-mobile-backdrop';
+      bd.className = 'fixed';
+      bd.setAttribute('aria-hidden', 'true');
+      bd.addEventListener('click', closeMobileDrawer);
+      document.body.appendChild(bd);
+    }
+
+    if (!document.getElementById('gss-drawer-close')) {
+      const closeBtn = document.createElement('button');
+      closeBtn.id = 'gss-drawer-close';
+      closeBtn.type = 'button';
+      closeBtn.setAttribute('aria-label', 'Close menu');
+      closeBtn.innerHTML = `<svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M6 18L18 6M6 6l12 12"/></svg>`;
+      closeBtn.addEventListener('click', closeMobileDrawer);
+      aside.appendChild(closeBtn);
+    }
+
+    if (!window._gssDrawerBound) {
+      window._gssDrawerBound = true;
+      document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && document.body.classList.contains('gss-drawer-open')) closeMobileDrawer();
+      });
+      window.addEventListener('resize', () => {
+        if (window.innerWidth >= 768 && document.body.classList.contains('gss-drawer-open')) closeMobileDrawer();
+      });
+    }
+  }
   function renderSidebar(opts = {}) {
     const s = getSession(); const nav = document.getElementById('sidebar-nav');
     if (!s || !nav) return;
@@ -185,10 +441,12 @@
     html += row('data-act="logout"', I.out, t('logout'), 'gss-nav-logout');
     nav.innerHTML = html;
     nav._lmsExtra = opts.extra || [];
+    initMobileDrawer(s);
     if (!nav.dataset.lmsBound) {
       nav.dataset.lmsBound = '1';
       nav.addEventListener('click', e => {
         const a = e.target.closest('a'); if (!a) return;
+        closeMobileDrawer();
         if (a.dataset.act === 'logout') { e.preventDefault(); logout(); }
         if (a.dataset.act === 'lang') {
           e.preventDefault();
@@ -272,7 +530,7 @@
   const round2 = n => Math.round(n * 100) / 100;
   window.LMS = {
     config: { driveApiKey: '' },
-    getSession, hasRole, atLeast, guard, logout, startPresence, stopPresence, kick, renderSidebar, t, getLang, esc, round2,
+    getSession, hasRole, atLeast, guard, logout, startPresence, stopPresence, kick, renderSidebar, openMobileDrawer, closeMobileDrawer, toggleMobileDrawer, t, getLang, esc, round2,
     postgrestVal, purgeOrphanedDataForFreshAccount, cleanupAccountResidue, parseAnswerMap, parseBreakdown, resolveOptionKey,
     HOME, LEVEL,
     get db() { return this._db || (this._db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)); }
