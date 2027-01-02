@@ -5,15 +5,20 @@
 (function () {
     const seen = new Map();
     const kicked = new Set();
-    let ch = null, ctrlCh = null, started = false, lastOnlineHtml = '';
+    let ch = null, ctrlCh = null, started = false, lastOnlineHtml = '', syncing = false;
+    const POLL_MS = 20000;
+    const TICK_MS = 10000;
 
     const $ = id => document.getElementById(id);
     const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const client = () => (typeof supabaseClient !== 'undefined' && supabaseClient ? supabaseClient : window.LMS?.db);
 
-    async function syncAccounts() {
+    async function syncAccounts(force = false) {
+        if (!force && document.hidden) return;
+        if (syncing) return;
         const c = client();
         if (!c) return;
+        syncing = true;
         try {
             const [a, q, p] = await Promise.all([
                 c.from('admins').select('admin_g_id, status, department'),
@@ -75,6 +80,8 @@
             refresh();
         } catch (e) {
             console.warn('syncAccounts error:', e);
+        } finally {
+            syncing = false;
         }
     }
 
@@ -205,10 +212,14 @@
                 console.warn('Realtime channel init warning:', e);
             }
         }
-        syncAccounts();
+        syncAccounts(true);
         refresh();
-        setInterval(syncAccounts, 3000);
-        setInterval(refresh, 1000);
+        setInterval(() => syncAccounts(false), POLL_MS);
+        setInterval(() => { if (!document.hidden) refresh(); }, TICK_MS);
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) syncAccounts(true);
+        });
+        window.addEventListener('focus', () => syncAccounts(true));
     }
 
     window.loadOnline = function () { start(); };
