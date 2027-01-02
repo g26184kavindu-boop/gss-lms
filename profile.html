@@ -262,21 +262,21 @@
             let identifierKey = 'qat_g_id';
             let identifierVal = activeSession?.gid;
 
+            let selectCols = 'qat_g_id, user_name, name, email, contact, department, status, join_date, dob, nic, ol_a, ol_b, ol_c, ol_s, ol_f, al_details, higher_studies, profile_picture, registered_via_admin, registered_via_course, profile_visibility, show_online_status';
             if (userRole === 'super_admin') {
                 tableName = 'super_admin';
                 identifierKey = 'super_admin_g_id';
+                selectCols = 'super_admin_g_id, user_name, super_admin_name, biz_mail, contact, department, status, dob, nic, ol_a, ol_b, ol_c, ol_s, ol_f, al_details, higher_studies, profile_picture, profile_visibility, show_online_status';
             } else if (userRole === 'admin') {
                 tableName = 'admins';
                 identifierKey = 'admin_g_id';
-            } else {
-                tableName = 'qats';
-                identifierKey = 'qat_g_id';
+                selectCols = 'admin_g_id, user_name, admin_name, email, contact, department, status, company_join_date, dob, nic, ol_a, ol_b, ol_c, ol_s, ol_f, al_details, higher_studies, profile_picture, profile_visibility, show_online_status';
             }
 
             if (identifierVal) {
                 const { data, error } = await supabaseClient
                     .from(tableName)
-                    .select('*')
+                    .select(selectCols)
                     .eq(identifierKey, identifierVal)
                     .maybeSingle();
 
@@ -371,6 +371,14 @@
     profileForm.addEventListener('submit', async function(e) {
         e.preventDefault();
 
+        const phoneVal = phoneInput.value.trim();
+        if (phoneVal) {
+            const digits = phoneVal.replace(/[^0-9]/g, '');
+            if (!/^\+?[0-9\s\-()]{9,20}$/.test(phoneVal) || digits.length < 9 || digits.length > 15) {
+                return alert('කරුණාකර වලංගු දුරකථන අංකයක් ඇතුළත් කරන්න (e.g. 07XXXXXXXX).');
+            }
+        }
+
         saveBtn.disabled = true;
         saveBtn.innerText = 'Saving...';
 
@@ -421,8 +429,10 @@
 
             if (error) throw error;
 
-            // Sync with local session
+            // Sync with local session (never store passwords)
             Object.assign(userData, updateData);
+            delete userData.password;
+            delete userData.confirm_password;
             if (userRole === 'super_admin') localStorage.setItem('currentSuperAdmin', JSON.stringify(userData));
             else if (userRole === 'admin') localStorage.setItem('currentAdmin', JSON.stringify(userData));
             else localStorage.setItem('currentQat', JSON.stringify(userData));
