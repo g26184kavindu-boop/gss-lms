@@ -156,7 +156,8 @@
     function next() {
       if (i >= tables.length) return Promise.resolve(null);
       var t = tables[i++];
-      var q = t.table + '?select=*&' + encodeURIComponent(t.idCol) + '=ilike.' + encodeURIComponent(escLike(gid)) + '&limit=1';
+      var cols = t.idCol + ',' + t.emailCol + ',' + t.nameCol + ',user_name,department,contact' + (t.role === 'qat' ? ',registered_via_admin' : '');
+      var q = t.table + '?select=' + encodeURIComponent(cols) + '&' + encodeURIComponent(t.idCol) + '=ilike.' + encodeURIComponent(escLike(gid)) + '&limit=1';
       return sbFetch(q).then(function (rows) {
         if (rows && rows.length > 0) return { meta: t, row: rows[0] };
         return next();
