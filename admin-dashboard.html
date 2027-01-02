@@ -420,9 +420,9 @@
       const [cRes, ccRes, attRes] = await Promise.all([
         db.from('courses').select('id, name, final_quizzes').eq('id', String(r.course_id)).maybeSingle(),
         r.id != null
-        ? db.from('qat_completed_courses').select('*').eq('id', r.id).maybeSingle()
-        : db.from('qat_completed_courses').select('*').eq('gid', String(r.gid)).eq('course_id', String(r.course_id)).maybeSingle(),
-        db.from('qat_quiz_attempts').select('*').eq('gid', String(r.gid)).eq('course_id', String(r.course_id)).order('id', { ascending: false })
+        ? db.from('qat_completed_courses').select('id, gid, course_id, quiz_breakdown, answers').eq('id', r.id).maybeSingle()
+        : db.from('qat_completed_courses').select('id, gid, course_id, quiz_breakdown, answers').eq('gid', String(r.gid)).eq('course_id', String(r.course_id)).maybeSingle(),
+        db.from('qat_quiz_attempts').select('id, gid, course_id, quiz_breakdown, answers').eq('gid', String(r.gid)).eq('course_id', String(r.course_id)).order('id', { ascending: false })
       ]);
 
       const courseQuizList = Array.isArray(cRes.data?.final_quizzes) ? cRes.data.final_quizzes : [];
