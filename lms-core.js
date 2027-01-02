@@ -178,8 +178,116 @@
     const st = document.createElement('style');
     st.id = 'gss-mobile-drawer-css';
     st.textContent = `
-      #gss-mobile-topbar, #gss-mobile-backdrop, #gss-drawer-close { display: none; }
-      @media (max-width: 767px) {
+      #gss-mobile-topbar, #gss-drawer-close { display: none; }
+      #gss-mobile-backdrop {
+        display: block;
+        position: fixed;
+        inset: 0;
+        z-index: 70;
+        background: rgba(2, 6, 23, 0.56);
+        backdrop-filter: blur(4px);
+        -webkit-backdrop-filter: blur(4px);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.24s ease;
+      }
+      body.gss-drawer-open #gss-mobile-backdrop {
+        opacity: 1;
+        pointer-events: auto;
+      }
+      body.gss-drawer-open {
+        overflow: hidden !important;
+      }
+      #gss-drawer-close {
+        position: absolute;
+        top: 16px;
+        right: 12px;
+        width: 34px;
+        height: 34px;
+        align-items: center;
+        justify-content: center;
+        border-radius: 10px;
+        border: 1px solid rgba(148, 163, 184, 0.35);
+        background: rgba(241, 245, 249, 0.9);
+        color: #334155;
+        cursor: pointer;
+        z-index: 5;
+      }
+      body.glass-theme #gss-drawer-close {
+        background: rgba(255, 255, 255, 0.1);
+        border-color: rgba(126, 224, 220, 0.3);
+        color: #e2e8f0;
+      }
+      body.gss-has-drawer.gss-drawer-open #gss-drawer-close {
+        display: inline-flex;
+      }
+      /* Desktop & large tablet (>= 1024px): clean icon rail + click-to-open Drawer (no accidental hover overlap) */
+      @media (min-width: 1024px) {
+        #gss-desktop-menu-btn {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 44px;
+          height: 40px;
+          margin: 0 auto 14px auto;
+          border-radius: 12px;
+          border: 1px solid rgba(148, 163, 184, 0.35);
+          background: rgba(241, 245, 249, 0.9);
+          color: #0f172a;
+          cursor: pointer;
+          flex-shrink: 0;
+          transition: background 0.18s ease, border-color 0.18s ease;
+        }
+        body.glass-theme #gss-desktop-menu-btn {
+          background: rgba(71, 181, 178, 0.18);
+          border-color: rgba(126, 224, 220, 0.36);
+          color: #9be8e4;
+        }
+        #gss-desktop-menu-btn:hover {
+          background: rgba(71, 181, 178, 0.3);
+        }
+        body.gss-has-drawer aside.fixed {
+          width: 5rem !important;
+          transition: width 0.24s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease !important;
+          z-index: 80 !important;
+        }
+        body.gss-has-drawer:not(.gss-drawer-open) aside.fixed .opacity-0 {
+          opacity: 0 !important;
+          pointer-events: none !important;
+        }
+        body.gss-has-drawer:not(.gss-drawer-open) aside.fixed > div > div:first-of-type {
+          justify-content: center;
+        }
+        body.gss-has-drawer:not(.gss-drawer-open) aside.fixed > div > div:first-of-type span {
+          display: none !important;
+        }
+        body.gss-has-drawer:not(.gss-drawer-open) aside.fixed nav a {
+          justify-content: center;
+          padding-left: 0.5rem;
+          padding-right: 0.5rem;
+        }
+        body.gss-has-drawer:not(.gss-drawer-open) aside.fixed nav a span {
+          display: none !important;
+        }
+        body.gss-has-drawer.gss-drawer-open aside.fixed {
+          width: 17.5rem !important;
+        }
+        body.gss-has-drawer.gss-drawer-open.glass-theme aside.fixed {
+          background: rgba(10, 18, 29, 0.95) !important;
+          border-color: rgba(126, 224, 220, 0.28) !important;
+          box-shadow: 18px 0 48px rgba(2, 6, 23, 0.58) !important;
+        }
+        body.gss-has-drawer.gss-drawer-open aside.fixed .opacity-0 {
+          opacity: 1 !important;
+          pointer-events: auto !important;
+        }
+        body.gss-has-drawer.gss-drawer-open #gss-desktop-menu-btn {
+          display: none !important;
+        }
+      }
+      /* Mobile & small tablet (< 1024px): fixed top bar + slide-in Drawer */
+      @media (max-width: 1023px) {
+        #gss-desktop-menu-btn { display: none !important; }
         #gss-mobile-topbar {
           display: flex;
           position: fixed;
@@ -199,8 +307,8 @@
           box-shadow: 0 4px 18px rgba(15, 23, 42, 0.08);
         }
         body.glass-theme #gss-mobile-topbar {
-          background: rgba(12, 19, 30, 0.78);
-          border-bottom: 1px solid rgba(126, 224, 220, 0.22);
+          background: rgba(12, 19, 30, 0.8);
+          border-bottom: 1px solid rgba(126, 224, 220, 0.24);
           box-shadow: 0 8px 26px rgba(4, 10, 20, 0.36);
           color: #f1f5f9;
         }
@@ -219,8 +327,8 @@
           -webkit-tap-highlight-color: transparent;
         }
         body.glass-theme #gss-mobile-menu-btn {
-          background: rgba(71, 181, 178, 0.16);
-          border-color: rgba(126, 224, 220, 0.36);
+          background: rgba(71, 181, 178, 0.18);
+          border-color: rgba(126, 224, 220, 0.38);
           color: #e2f5f4;
         }
         #gss-mobile-brand {
@@ -268,22 +376,6 @@
           color: #8eeae6;
           border-color: rgba(126, 224, 220, 0.36);
         }
-        #gss-mobile-backdrop {
-          display: block;
-          position: fixed;
-          inset: 0;
-          z-index: 70;
-          background: rgba(2, 6, 23, 0.56);
-          backdrop-filter: blur(4px);
-          -webkit-backdrop-filter: blur(4px);
-          opacity: 0;
-          pointer-events: none;
-          transition: opacity 0.24s ease;
-        }
-        body.gss-drawer-open #gss-mobile-backdrop {
-          opacity: 1;
-          pointer-events: auto;
-        }
         body.gss-has-drawer aside.fixed {
           position: fixed !important;
           left: 0 !important;
@@ -301,39 +393,16 @@
           overflow: hidden;
         }
         body.gss-has-drawer.glass-theme aside.fixed {
-          background: rgba(10, 18, 29, 0.94) !important;
+          background: rgba(10, 18, 29, 0.95) !important;
           border-right: 1px solid rgba(126, 224, 220, 0.24) !important;
-          box-shadow: 16px 0 44px rgba(2, 6, 23, 0.55) !important;
+          box-shadow: 16px 0 44px rgba(2, 6, 23, 0.58) !important;
         }
         body.gss-has-drawer.gss-drawer-open aside.fixed {
           transform: translateX(0) !important;
         }
         body.gss-has-drawer aside.fixed .opacity-0 {
           opacity: 1 !important;
-        }
-        body.gss-has-drawer aside.fixed .w-20 {
-          width: 17.5rem !important;
-        }
-        body.gss-has-drawer #gss-drawer-close {
-          display: inline-flex;
-          position: absolute;
-          top: 16px;
-          right: 12px;
-          width: 34px;
-          height: 34px;
-          align-items: center;
-          justify-content: center;
-          border-radius: 10px;
-          border: 1px solid rgba(148, 163, 184, 0.3);
-          background: rgba(241, 245, 249, 0.85);
-          color: #334155;
-          cursor: pointer;
-          z-index: 5;
-        }
-        body.glass-theme.gss-has-drawer #gss-drawer-close {
-          background: rgba(255, 255, 255, 0.08);
-          border-color: rgba(126, 224, 220, 0.28);
-          color: #e2e8f0;
+          pointer-events: auto !important;
         }
         body.gss-has-drawer .ml-20,
         body.glass-theme.gss-has-drawer .ml-20 {
@@ -344,9 +413,6 @@
           padding-left: 1rem !important;
           padding-right: 1rem !important;
           padding-bottom: 1.5rem !important;
-        }
-        body.gss-drawer-open {
-          overflow: hidden !important;
         }
       }
     `;
@@ -362,10 +428,12 @@
     return 'QAT';
   }
   function setMobileDrawerOpen(open) {
-    const isOpen = Boolean(open) && window.innerWidth < 768;
+    const isOpen = Boolean(open);
     document.body.classList.toggle('gss-drawer-open', isOpen);
-    const btn = document.getElementById('gss-mobile-menu-btn');
-    if (btn) btn.setAttribute('aria-expanded', String(isOpen));
+    const mBtn = document.getElementById('gss-mobile-menu-btn');
+    const dBtn = document.getElementById('gss-desktop-menu-btn');
+    if (mBtn) mBtn.setAttribute('aria-expanded', String(isOpen));
+    if (dBtn) dBtn.setAttribute('aria-expanded', String(isOpen));
   }
   function openMobileDrawer() { setMobileDrawerOpen(true); }
   function closeMobileDrawer() { setMobileDrawerOpen(false); }
@@ -376,6 +444,7 @@
     if (!aside || !nav || !document.body) return;
     ensureMobileDrawerCss();
     document.body.classList.add('gss-has-drawer');
+    aside.classList.remove('hover:w-64');
 
     if (!document.getElementById('gss-mobile-topbar')) {
       const bar = document.createElement('div');
@@ -399,6 +468,18 @@
     const badge = document.getElementById('gss-mobile-role-badge');
     if (badge) badge.textContent = getMobileRoleLabel(s);
 
+    if (!document.getElementById('gss-desktop-menu-btn')) {
+      const dBtn = document.createElement('button');
+      dBtn.id = 'gss-desktop-menu-btn';
+      dBtn.type = 'button';
+      dBtn.title = 'Open Menu';
+      dBtn.setAttribute('aria-label', 'Open menu');
+      dBtn.setAttribute('aria-expanded', 'false');
+      dBtn.innerHTML = `<svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 6h16M4 12h16M4 18h16"/></svg>`;
+      dBtn.addEventListener('click', toggleMobileDrawer);
+      aside.insertBefore(dBtn, aside.firstChild);
+    }
+
     if (!document.getElementById('gss-mobile-backdrop')) {
       const bd = document.createElement('div');
       bd.id = 'gss-mobile-backdrop';
@@ -420,11 +501,16 @@
 
     if (!window._gssDrawerBound) {
       window._gssDrawerBound = true;
+      let lastIsDesktop = window.innerWidth >= 1024;
       document.addEventListener('keydown', e => {
         if (e.key === 'Escape' && document.body.classList.contains('gss-drawer-open')) closeMobileDrawer();
       });
       window.addEventListener('resize', () => {
-        if (window.innerWidth >= 768 && document.body.classList.contains('gss-drawer-open')) closeMobileDrawer();
+        const nowIsDesktop = window.innerWidth >= 1024;
+        if (nowIsDesktop !== lastIsDesktop) {
+          lastIsDesktop = nowIsDesktop;
+          closeMobileDrawer();
+        }
       });
     }
   }
@@ -434,7 +520,7 @@
     const here = location.pathname.split('/').pop().toLowerCase();
     const svg = d => `<svg class="w-6 h-6 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="${d}"/></svg>`;
     const label = txt => `<span class="font-medium text-sm opacity-0 group-hover:opacity-100 transition-opacity duration-300 whitespace-nowrap">${esc(txt)}</span>`;
-    const row = (attrs, icon, txt, cls) => `<a ${attrs} class="flex items-center space-x-4 p-2.5 rounded-lg transition cursor-pointer ${cls}">${svg(icon)}${label(txt)}</a>`;
+    const row = (attrs, icon, txt, cls) => `<a ${attrs} title="${esc(txt)}" class="flex items-center space-x-4 p-2.5 rounded-lg transition cursor-pointer ${cls}">${svg(icon)}${label(txt)}</a>`;
     let html = menuFor(s.role).map(([href, key, icon]) => row(`href="${href}"`, icon, t(key), href.toLowerCase() === here ? 'gss-nav-active' : 'gss-nav-link')).join('');
     html += (opts.extra || []).map((x, i) => row(`data-extra="${i}"`, x.icon, x.label, 'gss-nav-link')).join('');
     html += row('data-act="lang" data-lang-toggle', I.globe, t('language'), 'gss-nav-link');
