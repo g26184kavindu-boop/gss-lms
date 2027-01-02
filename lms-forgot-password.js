@@ -440,28 +440,17 @@
             if (n1 !== n2) { setErr('මුරපද දෙක ගැලපෙන්නේ නැත (Passwords do not match).'); return; }
             state.busy = true; state.err = ''; render();
 
-            var consumePromise = Promise.resolve(true);
-            if (state.verified.role === 'super_admin' && state.verified.recoveryCodeId) {
-              consumePromise = sbFetch(
-                'general_admin_recovery_codes?id=eq.' + encodeURIComponent(state.verified.recoveryCodeId) + '&used_at=is.null',
-                { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: { used_at: new Date().toISOString() } }
-              ).then(function (updated) { return Boolean(updated && updated.length > 0); });
-            }
-
-            consumePromise.then(function (ok) {
-              if (!ok) {
-                state.busy = false; state.step = 'ga_code';
-                setErr('මෙම Recovery Code එක දැනටමත් භාවිත කර ඇත. කරුණාකර වෙනත් code එකක් භාවිත කරන්න.');
-                return;
-              }
-              var patchPath = state.verified.table + '?' + encodeURIComponent(state.verified.idCol) + '=eq.' + encodeURIComponent(state.verified.gid);
-              return sbFetch(patchPath, { method: 'PATCH', body: { password: n1, confirm_password: n1 } }).then(function () {
-                showToast('Password සාර්ථකව වෙනස් කරන ලදී! දැන් නව Password එකෙන් Login වන්න.', 'success');
-                closeAndBack(state.verified.gid);
-              });
+            sbRpc('lms_reset_password_with_code', {
+              p_gid: state.verified.gid,
+              p_code_hash: state.verified.recoveryCodeHash,
+              p_new_password: n1
+            }).then(function () {
+              showToast('Password සාර්ථකව වෙනස් කරන ලදී! දැන් නව Password එකෙන් Login වන්න.', 'success');
+              closeAndBack(state.verified.gid);
             }).catch(function (err) {
               state.busy = false;
-              setErr(err.message || 'Failed to update password.');
+              state.step = 'ga_code';
+              setErr(err.message || 'Recovery Code is invalid or already used.');
             });
           },
         }, [
