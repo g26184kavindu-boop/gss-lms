@@ -334,22 +334,23 @@
                 const { userData, tableName, identifierKey, identifierVal, storageKey } = ctx;
                 const updateData = {};
 
+                let passwordChanged = false;
                 if (newPassword) {
-                    const { data: liveAcc, error: liveErr } = await supabaseClient
-                        .from(tableName)
-                        .select('password')
-                        .eq(identifierKey, identifierVal)
-                        .maybeSingle();
-                    if (liveErr) {
-                        alert('Failed to verify current password: ' + liveErr.message);
+                    const sessionToken = window.LMS && typeof LMS.getSessionToken === 'function' ? LMS.getSessionToken() : (localStorage.getItem('lms_session_token') || '');
+                    if (!sessionToken) {
+                        alert('Your session has expired. Please logout and login again.');
                         return;
                     }
-                    if (!liveAcc || String(liveAcc.password ?? '') !== currentPasswordInput) {
-                        alert('Current password is incorrect!');
+                    const { error: pwErr } = await supabaseClient.rpc('lms_change_password', {
+                        p_token: sessionToken,
+                        p_current_password: currentPasswordInput,
+                        p_new_password: newPassword
+                    });
+                    if (pwErr) {
+                        alert(pwErr.message || 'Current password is incorrect!');
                         return;
                     }
-                    updateData.password = newPassword;
-                    updateData.confirm_password = newPassword;
+                    passwordChanged = true;
                 }
 
                 if (uploadedImageBase64) {
