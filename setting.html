@@ -382,15 +382,13 @@
                         alert('Database update error: ' + error.message);
                         return;
                     }
-                    if (updateData.password) {
-                        userData.password = updateData.password;
-                        userData.confirm_password = updateData.confirm_password;
-                    }
                     if (updateData.profile_picture) userData.profile_picture = updateData.profile_picture;
                 }
 
+                delete userData.password;
+                delete userData.confirm_password;
+                delete userData.password_hash;
                 localStorage.setItem(storageKey, JSON.stringify(userData));
-
                 if (onlineStatusChanged && window.LMS && typeof LMS.stopPresence === 'function') {
                     try {
                         await LMS.stopPresence();
