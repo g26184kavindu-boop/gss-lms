@@ -121,10 +121,14 @@
       await db.from('user_presence').delete().eq('gid', gid);
     } catch (e) { console.warn('kick:', e); }
   }
+  function getSessionToken() { return localStorage.getItem('lms_session_token') || ''; }
   function logout() {
-    Promise.race([stopPresence(), new Promise(r => setTimeout(r, 800))]).then(() => {
+    const tok = getSessionToken();
+    const revokeP = (tok && window.supabase) ? Promise.resolve(window.LMS.db.rpc('lms_sign_out', { p_token: tok })).catch(() => {}) : Promise.resolve();
+    Promise.race([Promise.all([stopPresence(), revokeP]), new Promise(r => setTimeout(r, 900))]).then(() => {
       Object.values(SESSION_KEYS).forEach(k => localStorage.removeItem(k));
       localStorage.removeItem('currentLmsUserRole');
+      localStorage.removeItem('lms_session_token');
       sessionStorage.removeItem('lms_online_since');
       window.location.replace('index.html');
     });
