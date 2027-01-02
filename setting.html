@@ -188,10 +188,11 @@
     const onlineToggle = document.getElementById('online-status-toggle');
     let uploadedImageBase64 = '';
 
+    function safeReadLS(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (_) { return null; } }
     function getActiveUserContext() {
-        const sa = JSON.parse(localStorage.getItem('currentSuperAdmin') || 'null');
-        const adm = JSON.parse(localStorage.getItem('currentAdmin') || 'null');
-        const qat = JSON.parse(localStorage.getItem('currentQat') || 'null');
+        const sa = safeReadLS('currentSuperAdmin');
+        const adm = safeReadLS('currentAdmin');
+        const qat = safeReadLS('currentQat');
 
         if (sa && sa.user_name && sa.bootstrap !== true) {
             return {
