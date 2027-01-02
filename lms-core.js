@@ -38,7 +38,7 @@
   function startPresence() {
     if (presenceStarted) return;
     const s = getSession();
-    if (!s || !s.gid || (s.role !== 'admin' && s.role !== 'qat')) return;
+    if (!s || !s.gid) return;
     presenceStarted = true;
     const run = async () => {
       if (!window.supabase) return;
